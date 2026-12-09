@@ -1,0 +1,15 @@
+# Reverse proxy for a cPanel / EasyApache account.
+#
+# Copy this file to BOTH locations (create the directories if needed):
+#   /etc/apache2/conf.d/userdata/std/2_4/CPANEL_USER/API_DOMAIN/proxy.conf
+#   /etc/apache2/conf.d/userdata/ssl/2_4/CPANEL_USER/API_DOMAIN/proxy.conf
+#
+# Replace CPANEL_USER and API_DOMAIN with the real values, then run:
+#   /usr/local/cpanel/scripts/rebuildhttpdconf
+#   /usr/local/cpanel/scripts/restartsrv_httpd
+#
+# Do NOT put "RewriteRule ... [P]" in .htaccess: recent EasyApache releases
+# reject the [P] flag in per-directory context and answer with HTTP 403.
+ProxyPass /.well-known/acme-challenge/ !
+ProxyPass / http://127.0.0.1:4000/
+ProxyPassReverse / http://127.0.0.1:4000/

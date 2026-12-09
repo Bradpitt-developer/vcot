@@ -65,14 +65,28 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     }
 
     if (!response.ok) {
-      const message =
+      const apiError =
         payload &&
         typeof payload === "object" &&
         "error" in payload &&
         typeof (payload as { error?: unknown }).error === "string"
           ? (payload as { error: string }).error
-          : "Request failed. Please try again.";
-      throw new Error(message);
+          : null;
+
+      // A reverse proxy or web server can reply with HTML (for example a 403
+      // from Apache). Show a useful message instead of hiding the real cause.
+      const looksLikeHtml = /^\s*</.test(text);
+      const fallback = looksLikeHtml
+        ? `The server returned an unexpected response (${response.status}). Please contact support.`
+        : text.trim()
+          ? text.trim().slice(0, 200)
+          : `Request failed (${response.status}). Please try again.`;
+
+      throw new Error(apiError || fallback);
+    }
+
+    if (payload === null && response.status !== 204) {
+      throw new Error("The server returned an invalid response. Please try again.");
     }
 
     return payload as T;
