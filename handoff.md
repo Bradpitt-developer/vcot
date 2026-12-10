@@ -23,11 +23,16 @@ the Express API. Preview (demo) mode is local-only and is not production auth.
 
 Repository: `https://github.com/Bradpitt-developer/vcot.git`, branch `main`.
 Local checkout: `F:\Employee-Management`.
-Current deployed commit: `43e00af` (`Fix hidden API errors and add cPanel reverse proxy config`).
+Current deployed commit: `21841bb` (`Add employee rename in task assignment and fix splash screen`).
 
 Key entry points:
 
 - `mobile/src/screens/auth/AdminLoginScreen.tsx` — "Sign in as admin" screen.
+- `mobile/src/screens/admin/AdminStaffScreen.tsx` — People → Employees. The
+  task/operation button opens "Assign tasks & rename", which saves both the
+  employee name and their operations with one `PATCH /admin/employees/:id`.
+- `mobile/app.config.ts` — splash screen uses the `expo-splash-screen` plugin
+  with the app's `SS` icon on white; fixes the default Expo splash in APKs.
 - `mobile/src/context/AuthContext.tsx` — session handling.
 - `mobile/src/services/live.ts` — HTTP client; shows server errors in the UI.
 - `backend/src/routes/auth.ts` — `/auth/admin/login`, `/auth/manager/login`, `/auth/me`.
@@ -186,7 +191,9 @@ message. The Node API itself was healthy on `127.0.0.1:4000`.
 4. Pushed commit `43e00af`, pulled and rebuilt on `server.systaio.com`.
 
 **Verified:** `/health` → `200 {"status":"ok","database":"connected"}`;
-`POST /auth/admin/login` → `200` with token and admin user.
+`POST /auth/admin/login` → `200` with token and admin user;
+`PATCH /admin/employees/:id` with `{ name, operationIds }` → `200` with the
+updated employee, so the new rename field works against production.
 
 ## 6. Open items / cautions
 
