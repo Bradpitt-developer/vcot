@@ -9,7 +9,19 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   userInterfaceStyle: "light",
   scheme: "silaisaathi",
   icon: "./assets/icon.png",
-  plugins: ["expo-sharing", "expo-mail-composer"],
+  plugins: [
+    "expo-sharing",
+    "expo-mail-composer",
+    [
+      "expo-splash-screen",
+      {
+        backgroundColor: "#FFFFFF",
+        image: "./assets/adaptive-icon.png",
+        imageWidth: 200,
+        resizeMode: "contain",
+      },
+    ],
+  ],
   extra: {
     ...config.extra,
     eas: {

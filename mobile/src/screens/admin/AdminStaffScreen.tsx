@@ -15,7 +15,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useFocusEffect } from "@react-navigation/native";
-import { Plus, Search, Trash2, KeyRound, ClipboardList, X } from "lucide-react-native";
+import { Plus, Search, Trash2, KeyRound, ClipboardList, Pencil, X } from "lucide-react-native";
 
 import { Avatar } from "../../components/Avatar";
 import { IconButton, PrimaryButton } from "../../components/Buttons";
@@ -51,6 +51,8 @@ export function AdminStaffScreen({ navigation }: Props) {
   const [resetManager, setResetManager] = useState<Manager | null>(null);
   const [editOperationsEmployee, setEditOperationsEmployee] =
     useState<Employee | null>(null);
+  const [assignEmployeeName, setAssignEmployeeName] = useState("");
+  const [nameError, setNameError] = useState<string | null>(null);
   const [selectedOperationIds, setSelectedOperationIds] = useState<string[]>([]);
   const [operationError, setOperationError] = useState<string | null>(null);
   const [savingOperations, setSavingOperations] = useState(false);
@@ -203,30 +205,41 @@ export function AdminStaffScreen({ navigation }: Props) {
 
   function openEmployeeOperationsEdit(employee: Employee) {
     setEditOperationsEmployee(employee);
+    setAssignEmployeeName(employee.name);
     setSelectedOperationIds(employee.operations.map((operation) => operation.id));
     setOperationError(null);
+    setNameError(null);
   }
 
   function closeEmployeeOperationsEdit() {
     setEditOperationsEmployee(null);
+    setAssignEmployeeName("");
     setSelectedOperationIds([]);
     setOperationError(null);
+    setNameError(null);
     setSavingOperations(false);
   }
 
   async function saveEmployeeOperations() {
     if (!editOperationsEmployee) return;
 
+    const name = assignEmployeeName.trim();
+    if (name.length < 2 || name.length > 80) {
+      setNameError("Employee name must be between 2 and 80 characters.");
+      return;
+    }
     if (selectedOperationIds.length === 0) {
-      setOperationError("Select at least one operation for this employee.");
+      setOperationError("Select at least one task for this employee.");
       return;
     }
 
     setSavingOperations(true);
     setOperationError(null);
+    setNameError(null);
 
     try {
       const updated = await data.updateEmployee(editOperationsEmployee.id, {
+        name,
         operationIds: selectedOperationIds,
       });
       setEmployees((current) =>
@@ -234,10 +247,15 @@ export function AdminStaffScreen({ navigation }: Props) {
           item.id === updated.id ? updated : item
         )
       );
-      showToast(`${updated.name}'s operations updated.`, "success");
+      showToast(`${updated.name} updated.`, "success");
       closeEmployeeOperationsEdit();
-    } catch (operationUpdateError) {
-      setOperationError(errorMessage(operationUpdateError));
+    } catch (updateError) {
+      const message = errorMessage(updateError);
+      if (message.toLowerCase().includes("employee name")) {
+        setNameError(message);
+      } else {
+        setOperationError(message);
+      }
     } finally {
       setSavingOperations(false);
     }
@@ -587,16 +605,16 @@ export function AdminStaffScreen({ navigation }: Props) {
           <View style={styles.resetCard}>
             <View style={styles.resetHeader}>
               <View style={styles.resetHeaderIcon}>
-                <ClipboardList
+                <Pencil
                   size={20}
                   color={colors.primaryDark}
                   strokeWidth={2.2}
                 />
               </View>
               <View style={styles.resetHeaderText}>
-                <Text style={styles.resetTitle}>Edit {editOperationsEmployee?.department === "RMG" ? "RMG" : "Petticoat"} operations</Text>
+                <Text style={styles.resetTitle}>{"Assign tasks & rename"}</Text>
                 <Text style={styles.resetSubtitle} numberOfLines={1}>
-                  {editOperationsEmployee?.name}
+                  {editOperationsEmployee?.name} · {editOperationsEmployee?.department === "RMG" ? "RMG" : "Petticoat"}
                 </Text>
               </View>
               <Pressable
@@ -617,8 +635,24 @@ export function AdminStaffScreen({ navigation }: Props) {
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
             >
+              <TextField
+                label="Rename employee"
+                required
+                value={assignEmployeeName}
+                onChangeText={(value) => {
+                  setAssignEmployeeName(value);
+                  setNameError(null);
+                }}
+                placeholder="Employee name"
+                autoCapitalize="words"
+                autoCorrect={false}
+                editable={!savingOperations}
+                returnKeyType="done"
+                error={nameError}
+              />
               <Text style={styles.operationPickerHint}>
-                This employee will appear only for the operations selected below.
+                Change the name and/or select the tasks this employee is assigned
+                to. They will appear only for the selected operations.
               </Text>
               <View style={styles.operationWrap}>
                 {editOperationChoices.map((operation) => {
@@ -676,10 +710,13 @@ export function AdminStaffScreen({ navigation }: Props) {
                   <Text style={styles.cancelButtonText}>Cancel</Text>
                 </Pressable>
                 <PrimaryButton
-                  label="Save operations"
+                  label="Save employee"
                   onPress={() => void saveEmployeeOperations()}
                   loading={savingOperations}
-                  disabled={selectedOperationIds.length === 0}
+                  disabled={
+                    selectedOperationIds.length === 0 ||
+                    assignEmployeeName.trim().length < 2
+                  }
                   icon={
                     <ClipboardList
                       size={17}
@@ -790,7 +827,7 @@ function EmployeeRow({
       <View style={styles.rowActions}>
         <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Edit operations for ${employee.name}`}
+            accessibilityLabel={`Assign tasks or rename ${employee.name}`}
             disabled={busy}
             onPress={onEditOperations}
             style={({ pressed }) => [
