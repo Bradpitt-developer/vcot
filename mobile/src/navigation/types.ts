@@ -27,4 +27,6 @@ export type AdminStackParamList = {
   AddManager: undefined;
   AddEmployee: undefined;
   AddOperation: undefined;
+  ManageLots: undefined;
+  ManageAdmins: undefined;
 };

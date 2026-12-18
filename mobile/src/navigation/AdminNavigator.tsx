@@ -15,6 +15,8 @@ import { AddManagerScreen } from "../screens/admin/AddManagerScreen";
 import { AddOperationScreen } from "../screens/admin/AddOperationScreen";
 import { AdminEntriesScreen } from "../screens/admin/AdminEntriesScreen";
 import { AdminHomeScreen } from "../screens/admin/AdminHomeScreen";
+import { AdminManageAdminsScreen } from "../screens/admin/AdminManageAdminsScreen";
+import { AdminManageLotsScreen } from "../screens/admin/AdminManageLotsScreen";
 import { AdminSetupScreen } from "../screens/admin/AdminSetupScreen";
 import { AdminStaffScreen } from "../screens/admin/AdminStaffScreen";
 import type { AdminStackParamList, AdminTabParamList } from "./types";
@@ -92,6 +94,8 @@ export function AdminNavigator() {
       <Stack.Screen name="AddManager" component={AddManagerScreen} />
       <Stack.Screen name="AddEmployee" component={AddEmployeeScreen} />
       <Stack.Screen name="AddOperation" component={AddOperationScreen} />
+      <Stack.Screen name="ManageLots" component={AdminManageLotsScreen} />
+      <Stack.Screen name="ManageAdmins" component={AdminManageAdminsScreen} />
     </Stack.Navigator>
   );
 }

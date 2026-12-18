@@ -35,8 +35,6 @@ import { APP_VERSION, IS_DEMO } from "../../constants/config";
 import { colors, departmentColors, radii, spacing } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
-import { AdminManageSheet } from "./AdminManageSheet";
-import { AdminLotsSheet } from "./AdminLotsSheet";
 import type {
   AdminStackParamList,
   AdminTabParamList,
@@ -58,8 +56,6 @@ export function AdminSetupScreen({ navigation }: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [adminManageOpen, setAdminManageOpen] = useState(false);
-  const [adminLotsOpen, setAdminLotsOpen] = useState(false);
   const loadedOnce = useRef(false);
 
   const rootNavigation =
@@ -291,7 +287,7 @@ export function AdminSetupScreen({ navigation }: Props) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Manage Lots"
-            onPress={() => setAdminLotsOpen(true)}
+            onPress={() => rootNavigation?.navigate("ManageLots")}
             style={({ pressed }) => [
               styles.manageLotsButton,
               pressed && styles.manageLotsButtonPressed,
@@ -319,7 +315,7 @@ export function AdminSetupScreen({ navigation }: Props) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Manage Admins"
-            onPress={() => setAdminManageOpen(true)}
+            onPress={() => rootNavigation?.navigate("ManageAdmins")}
             style={({ pressed }) => [
               styles.manageAdminButton,
               pressed && styles.manageAdminButtonPressed,
@@ -367,15 +363,6 @@ export function AdminSetupScreen({ navigation }: Props) {
         </View>
         <Text style={styles.version}>Silai Saathi v{APP_VERSION}</Text>
       </ScrollView>
-      <AdminLotsSheet
-        visible={adminLotsOpen}
-        onClose={() => setAdminLotsOpen(false)}
-      />
-      <AdminManageSheet
-        visible={adminManageOpen}
-        onClose={() => setAdminManageOpen(false)}
-        currentUserId={user?.id}
-      />
     </SafeAreaView>
   );
 }
