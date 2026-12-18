@@ -56,6 +56,7 @@ export function AdminManageLotsScreen({ navigation }: Props) {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const loadedOffsetRef = useRef(0);
   const requestSeqRef = useRef(0);
+  const skipAutoLoadRef = useRef(true);
 
   async function loadLots(options?: {
     status?: LotStatusFilter;
@@ -134,6 +135,10 @@ export function AdminManageLotsScreen({ navigation }: Props) {
 
   useEffect(() => {
     if (!unlocked) return;
+    if (skipAutoLoadRef.current) {
+      skipAutoLoadRef.current = false;
+      return;
+    }
     const timeout = setTimeout(() => {
       void loadLots({ status, searchText: search });
     }, 250);
@@ -151,7 +156,10 @@ export function AdminManageLotsScreen({ navigation }: Props) {
       searchText: "",
       currentPassword: mainPassword.trim(),
     });
-    if (ok) setUnlocked(true);
+    if (ok) {
+      skipAutoLoadRef.current = true;
+      setUnlocked(true);
+    }
   }
 
   async function saveQuantity(lot: AdminProductionLot) {

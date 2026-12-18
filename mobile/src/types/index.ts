@@ -192,7 +192,7 @@ export type EmployeeReportFile = {
   base64: string;
 };
 
-export type PagedOptions = { limit?: number; offset?: number };
+export type PagedOptions = { limit?: number; offset?: number; search?: string };
 export type AdminLotsOptions = PagedOptions & {
   status?: "all" | "active" | "completed";
   search?: string;

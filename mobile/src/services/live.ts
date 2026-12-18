@@ -255,6 +255,7 @@ export const liveDataSource: DataSource = {
     const query = new URLSearchParams();
     if (options.limit !== undefined) query.set("limit", String(options.limit));
     if (options.offset !== undefined) query.set("offset", String(options.offset));
+    if (options.search?.trim()) query.set("search", options.search.trim());
 
     return request<PagedResult<{ managers: Manager[] }>>(
       `/admin/managers${query.size ? `?${query.toString()}` : ""}`,
@@ -287,6 +288,7 @@ export const liveDataSource: DataSource = {
     const query = new URLSearchParams();
     if (options.limit !== undefined) query.set("limit", String(options.limit));
     if (options.offset !== undefined) query.set("offset", String(options.offset));
+    if (options.search?.trim()) query.set("search", options.search.trim());
 
     return request<PagedResult<{ employees: Employee[] }>>(
       `/admin/employees${query.size ? `?${query.toString()}` : ""}`,

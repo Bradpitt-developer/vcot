@@ -1014,8 +1014,15 @@ export const demoDataSource: DataSource = {
   async managers(options = {}) {
     const db = await getDatabase();
     requireAdmin(db);
+    const search = options.search?.trim().toLowerCase() ?? "";
     const list = db.users
       .filter((user) => user.role === "manager")
+      .filter(
+        (user) =>
+          !search ||
+          user.name.toLowerCase().includes(search) ||
+          user.username.toLowerCase().includes(search)
+      )
       .map(managerFromUser)
       .sort((a, b) => {
         if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
@@ -1101,7 +1108,10 @@ export const demoDataSource: DataSource = {
   async employees(options = {}) {
     const db = await getDatabase();
     requireAdmin(db);
-    const list = [...db.employees].sort((a, b) => {
+    const search = options.search?.trim().toLowerCase() ?? "";
+    const list = db.employees
+      .filter((employee) => !search || employee.name.toLowerCase().includes(search))
+      .sort((a, b) => {
       if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
       if (a.department !== b.department) {
         return a.department.localeCompare(b.department);

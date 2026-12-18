@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -69,20 +69,27 @@ export function AdminStaffScreen({ navigation }: Props) {
   const managerOffsetRef = useRef(0);
   const employeeOffsetRef = useRef(0);
   const requestSeqRef = useRef(0);
+  const queryRef = useRef("");
+  const skipQueryLoadRef = useRef(true);
 
   const rootNavigation =
     navigation.getParent<NativeStackNavigationProp<AdminStackParamList>>();
 
   const loadPeople = useCallback(
-    async (options?: { refresh?: boolean; quiet?: boolean }) => {
+    async (options?: {
+      refresh?: boolean;
+      quiet?: boolean;
+      searchText?: string;
+    }) => {
+      const searchText = options?.searchText ?? queryRef.current;
       const sequence = ++requestSeqRef.current;
       if (options?.refresh) setRefreshing(true);
       else if (!loadedOnce.current) setLoading(true);
 
       try {
         const [managerResult, employeeResult, operationList] = await Promise.all([
-          data.managers({ limit: PAGE_SIZE }),
-          data.employees({ limit: PAGE_SIZE }),
+          data.managers({ limit: PAGE_SIZE, search: searchText }),
+          data.employees({ limit: PAGE_SIZE, search: searchText }),
           data.operations(),
         ]);
         if (sequence !== requestSeqRef.current) return;
@@ -120,6 +127,7 @@ export function AdminStaffScreen({ navigation }: Props) {
         const result = await data.managers({
           limit: PAGE_SIZE,
           offset: managerOffsetRef.current,
+          search: queryRef.current,
         });
         if (sequence !== requestSeqRef.current) return;
         setManagers((current) => [
@@ -132,6 +140,7 @@ export function AdminStaffScreen({ navigation }: Props) {
         const result = await data.employees({
           limit: PAGE_SIZE,
           offset: employeeOffsetRef.current,
+          search: queryRef.current,
         });
         if (sequence !== requestSeqRef.current) return;
         setEmployees((current) => [
@@ -150,11 +159,30 @@ export function AdminStaffScreen({ navigation }: Props) {
     }
   }
 
+  function updateSearch(value: string) {
+    queryRef.current = value;
+    setQuery(value);
+  }
+
   useFocusEffect(
     useCallback(() => {
-      void loadPeople({ quiet: loadedOnce.current });
+      void loadPeople({
+        quiet: loadedOnce.current,
+        searchText: queryRef.current,
+      });
     }, [loadPeople])
   );
+
+  useEffect(() => {
+    if (skipQueryLoadRef.current) {
+      skipQueryLoadRef.current = false;
+      return;
+    }
+    const timeout = setTimeout(() => {
+      void loadPeople({ searchText: query });
+    }, 250);
+    return () => clearTimeout(timeout);
+  }, [query, loadPeople]);
 
   const normalizedQuery = query.trim().toLowerCase();
 
@@ -444,7 +472,7 @@ export function AdminStaffScreen({ navigation }: Props) {
           <Search size={17} color={colors.muted} strokeWidth={2.2} />
           <TextInput
             value={query}
-            onChangeText={setQuery}
+            onChangeText={updateSearch}
             placeholder={`Search ${segment}`}
             placeholderTextColor={colors.faint}
             style={styles.searchInput}
@@ -454,7 +482,7 @@ export function AdminStaffScreen({ navigation }: Props) {
           />
           {query ? (
             <Pressable
-              onPress={() => setQuery("")}
+              onPress={() => updateSearch("")}
               hitSlop={8}
               accessibilityLabel="Clear search"
             >

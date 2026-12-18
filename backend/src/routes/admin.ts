@@ -328,13 +328,20 @@ router.get(
   "/managers",
   asyncHandler(async (req, res) => {
     const pagination = paginationFromQuery(req.query);
-    const page = pageSuffix(pagination, 0);
+    const search = String(req.query.search || "").trim();
+    const values: unknown[] = [];
+    let where = "WHERE role = 'manager'";
+    if (search) {
+      values.push(`%${search}%`);
+      where += ` AND (name ILIKE $${values.length} OR username ILIKE $${values.length})`;
+    }
+    const page = pageSuffix(pagination, values.length);
     const { rows } = await pool.query<StaffUserRow>(
       `SELECT id, name, username, role, department, is_active, last_login_at, created_at
        FROM staff_users
-       WHERE role = 'manager'
+       ${where}
        ORDER BY is_active DESC, name ASC${page.sql}`,
-      page.params,
+      [...values, ...page.params],
     );
     const pageRows = pagination.limit ? rows.slice(0, pagination.limit) : rows;
     res.json({
@@ -511,13 +518,20 @@ router.get(
     }
 
     const pagination = paginationFromQuery(req.query);
-    const page = pageSuffix(pagination, 1);
+    const search = String(req.query.search || "").trim();
+    const values: unknown[] = [department];
+    let where = "WHERE ($1::text IS NULL OR department = $1)";
+    if (search) {
+      values.push(`%${search}%`);
+      where += ` AND name ILIKE $${values.length}`;
+    }
+    const page = pageSuffix(pagination, values.length);
     const { rows } = await pool.query<EmployeeRow>(
       `SELECT id, name, department, is_active, created_at
        FROM employees
-       WHERE ($1::text IS NULL OR department = $1)
+       ${where}
        ORDER BY is_active DESC, department ASC, name ASC${page.sql}`,
-      [department, ...page.params],
+      [...values, ...page.params],
     );
     const pageRows = pagination.limit ? rows.slice(0, pagination.limit) : rows;
     const operationMap = await loadEmployeeOperations(
