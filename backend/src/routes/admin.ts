@@ -49,6 +49,32 @@ type ValidationResult<T> =
   | { ok: true; value: T }
   | { ok: false; error: string };
 
+type Pagination = { limit: number | null; offset: number };
+
+function paginationFromQuery(query: express.Request["query"]): Pagination {
+  const rawLimit = query.limit;
+  const limit =
+    rawLimit === undefined || rawLimit === "" || rawLimit === null
+      ? null
+      : parseLimit(rawLimit, 25, 100);
+  const parsedOffset = Number.parseInt(String(query.offset || "0"), 10);
+  const offset =
+    Number.isFinite(parsedOffset) && parsedOffset > 0 ? parsedOffset : 0;
+  return { limit, offset };
+}
+
+function pageSuffix(pagination: Pagination, paramCount: number) {
+  if (pagination.limit === null) return { sql: "", params: [] as unknown[] };
+  return {
+    sql: ` LIMIT $${paramCount + 1} OFFSET $${paramCount + 2}`,
+    params: [pagination.limit + 1, pagination.offset] as unknown[],
+  };
+}
+
+function hasMoreRows(rows: unknown[], pagination: Pagination): boolean {
+  return pagination.limit !== null && rows.length > pagination.limit;
+}
+
 function validateName(
   value: unknown,
   label: string,
@@ -201,14 +227,21 @@ router.get(
 router.get(
   "/admins",
   requireAdminManagePassword,
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
+    const pagination = paginationFromQuery(req.query);
+    const page = pageSuffix(pagination, 0);
     const { rows } = await pool.query<StaffUserRow>(
       `SELECT id, name, username, role, department, is_active, last_login_at, created_at
        FROM staff_users
        WHERE role = 'admin'
-       ORDER BY created_at ASC`,
+       ORDER BY created_at ASC${page.sql}`,
+      page.params,
     );
-    return res.json({ admins: rows.map(toUser) });
+    const pageRows = pagination.limit ? rows.slice(0, pagination.limit) : rows;
+    return res.json({
+      admins: pageRows.map(toUser),
+      hasMore: hasMoreRows(rows, pagination),
+    });
   }),
 );
 
@@ -293,14 +326,21 @@ router.delete(
 
 router.get(
   "/managers",
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
+    const pagination = paginationFromQuery(req.query);
+    const page = pageSuffix(pagination, 0);
     const { rows } = await pool.query<StaffUserRow>(
       `SELECT id, name, username, role, department, is_active, last_login_at, created_at
        FROM staff_users
        WHERE role = 'manager'
-       ORDER BY is_active DESC, name ASC`,
+       ORDER BY is_active DESC, name ASC${page.sql}`,
+      page.params,
     );
-    res.json({ managers: rows.map((row) => toUser(row)) });
+    const pageRows = pagination.limit ? rows.slice(0, pagination.limit) : rows;
+    res.json({
+      managers: pageRows.map((row) => toUser(row)),
+      hasMore: hasMoreRows(rows, pagination),
+    });
   }),
 );
 
@@ -470,22 +510,26 @@ router.get(
       return res.status(400).json({ error: "Invalid department filter." });
     }
 
+    const pagination = paginationFromQuery(req.query);
+    const page = pageSuffix(pagination, 1);
     const { rows } = await pool.query<EmployeeRow>(
       `SELECT id, name, department, is_active, created_at
        FROM employees
        WHERE ($1::text IS NULL OR department = $1)
-       ORDER BY is_active DESC, department ASC, name ASC`,
-      [department],
+       ORDER BY is_active DESC, department ASC, name ASC${page.sql}`,
+      [department, ...page.params],
     );
+    const pageRows = pagination.limit ? rows.slice(0, pagination.limit) : rows;
     const operationMap = await loadEmployeeOperations(
       pool,
-      rows.map((row) => row.id),
+      pageRows.map((row) => row.id),
     );
 
     res.json({
-      employees: rows.map((row) =>
+      employees: pageRows.map((row) =>
         toEmployee(row, operationMap.get(row.id) ?? []),
       ),
+      hasMore: hasMoreRows(rows, pagination),
     });
   }),
 );
@@ -739,13 +783,20 @@ router.delete(
 
 router.get(
   "/operations",
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
+    const pagination = paginationFromQuery(req.query);
+    const page = pageSuffix(pagination, 0);
     const { rows } = await pool.query<OperationRow>(
       `SELECT id, name, department, is_active, created_at
        FROM operations
-       ORDER BY is_active DESC, department ASC, name ASC`,
+       ORDER BY is_active DESC, department ASC, name ASC${page.sql}`,
+      page.params,
     );
-    res.json({ operations: rows.map(toOperation) });
+    const pageRows = pagination.limit ? rows.slice(0, pagination.limit) : rows;
+    res.json({
+      operations: pageRows.map(toOperation),
+      hasMore: hasMoreRows(rows, pagination),
+    });
   }),
 );
 
@@ -906,6 +957,7 @@ router.get(
     }
 
     const search = String(req.query.search || "").trim();
+    const pagination = paginationFromQuery(req.query);
     const params: unknown[] = [];
     let where = "";
 
@@ -923,6 +975,7 @@ router.get(
       )`;
     }
 
+    const page = pageSuffix(pagination, params.length);
     const { rows } = await pool.query<AdminProductionLotRow>(
       `SELECT p.id, p.manager_id, p.department, p.lot_number,
               p.meter::double precision AS meter,
@@ -937,13 +990,12 @@ router.get(
        FROM production_lots p
        JOIN staff_users s ON s.id = p.manager_id
        ${where}
-       ORDER BY p.updated_at DESC, p.created_at DESC
-       LIMIT 100`,
-      params,
+       ORDER BY p.updated_at DESC, p.created_at DESC${page.sql}`,
+      [...params, ...page.params],
     );
 
     if (rows.length === 0) {
-      return res.json({ lots: [] });
+      return res.json({ lots: [], hasMore: false });
     }
 
     const ids = rows.map((row) => row.id);
@@ -962,10 +1014,12 @@ router.get(
       completedByLot.set(step.production_lot_id, names);
     }
 
+    const pageRows = pagination.limit ? rows.slice(0, pagination.limit) : rows;
     return res.json({
-      lots: rows.map((row) =>
+      lots: pageRows.map((row) =>
         toAdminProductionLot(row, completedByLot.get(row.id) ?? [])
       ),
+      hasMore: hasMoreRows(rows, pagination),
     });
   }),
 );
@@ -1268,7 +1322,7 @@ router.get(
     }
 
     const search = String(req.query.search || "").trim();
-    const limit = parseLimit(req.query.limit, 100, 200);
+    const pagination = paginationFromQuery(req.query);
     const values: unknown[] = [];
     const conditions: string[] = [];
 
@@ -1286,13 +1340,17 @@ router.get(
       ? `WHERE ${conditions.join(" AND ")}`
       : "";
 
-    values.push(limit);
+    const page = pageSuffix(pagination, values.length);
     const { rows } = await pool.query<WorkEntryRow>(
-      `${ENTRY_SELECT} ${where} ORDER BY w.created_at DESC LIMIT $${values.length}`,
-      values,
+      `${ENTRY_SELECT} ${where} ORDER BY w.created_at DESC${page.sql}`,
+      [...values, ...page.params],
     );
+    const pageRows = pagination.limit ? rows.slice(0, pagination.limit) : rows;
 
-    res.json({ entries: rows.map(toEntry) });
+    res.json({
+      entries: pageRows.map(toEntry),
+      hasMore: hasMoreRows(rows, pagination),
+    });
   }),
 );
 

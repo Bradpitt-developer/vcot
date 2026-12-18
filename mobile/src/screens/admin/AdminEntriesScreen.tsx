@@ -56,8 +56,12 @@ const filters: Array<{ key: Filter; label: string }> = [
   { key: "RMG", label: "RMG" },
 ];
 
+const PAGE_SIZE = 50;
+
 export function AdminEntriesScreen({}: Props) {
   const [entries, setEntries] = useState<WorkEntry[] | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [filter, setFilter] = useState<Filter>("ALL");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -77,6 +81,8 @@ export function AdminEntriesScreen({}: Props) {
   const [customTo, setCustomTo] = useState("");
   const loadedOnce = useRef(false);
   const searchRef = useRef("");
+  const loadedOffsetRef = useRef(0);
+  const requestSeqRef = useRef(0);
   const { showToast } = useToast();
 
   useEffect(() => {
@@ -99,24 +105,52 @@ export function AdminEntriesScreen({}: Props) {
   }, [reportOpen]);
 
   const loadEntries = useCallback(
-    async (searchText: string, options?: { refresh?: boolean }) => {
+    async (
+      searchText: string,
+      options?: { refresh?: boolean; offset?: number }
+    ) => {
+      const offset = options?.offset ?? 0;
+      const sequence = ++requestSeqRef.current;
       if (options?.refresh) setRefreshing(true);
-      else if (!loadedOnce.current) setLoading(true);
+      else if (offset === 0 && !loadedOnce.current) setLoading(true);
+      if (offset > 0) setLoadingMore(true);
 
       try {
-        const result = await data.entries(undefined, 200, searchText);
-        setEntries(result);
+        const result = await data.entries(
+          undefined,
+          PAGE_SIZE,
+          searchText,
+          offset
+        );
+        if (sequence !== requestSeqRef.current) return;
+        setEntries((current) =>
+          offset === 0
+            ? result.entries
+            : [...(current || []), ...result.entries]
+        );
+        loadedOffsetRef.current = offset + result.entries.length;
+        setHasMore(result.hasMore);
         setError(null);
         loadedOnce.current = true;
       } catch (loadError) {
-        setError(errorMessage(loadError));
+        if (sequence === requestSeqRef.current) setError(errorMessage(loadError));
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (sequence === requestSeqRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+          setLoadingMore(false);
+        }
       }
     },
     []
   );
+
+  async function loadMore() {
+    if (!hasMore || loadingMore || loading) return;
+    await loadEntries(searchRef.current, {
+      offset: loadedOffsetRef.current,
+    });
+  }
 
   function updateSearch(value: string) {
     searchRef.current = value;
@@ -373,13 +407,22 @@ export function AdminEntriesScreen({}: Props) {
               }
             />
           }
+          onEndReached={() => void loadMore()}
+          onEndReachedThreshold={0.5}
           ListFooterComponent={
             filteredEntries.length > 0 ? (
-              <Text style={styles.footerNote}>
-                {search
-                  ? `Showing up to 200 entries for lot “${search}”.`
-                  : "Showing the latest 200 entries."}
-              </Text>
+              <View style={styles.footerRow}>
+                {loadingMore ? (
+                  <ActivityIndicator color={colors.primary} />
+                ) : null}
+                <Text style={styles.footerNote}>
+                  {loadingMore
+                    ? "Loading more entries…"
+                    : hasMore
+                      ? "Scroll for more entries"
+                      : `All ${filteredEntries.length} entries loaded.`}
+                </Text>
+              </View>
             ) : null
           }
         />
@@ -1103,11 +1146,17 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: "center",
   },
+  footerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingTop: spacing.md,
+  },
   footerNote: {
     fontSize: 10.5,
     color: colors.faint,
     textAlign: "center",
-    paddingTop: spacing.md,
     fontWeight: "500",
   },
 });

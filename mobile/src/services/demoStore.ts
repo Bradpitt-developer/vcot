@@ -1011,16 +1011,22 @@ export const demoDataSource: DataSource = {
     );
   },
 
-  async managers() {
+  async managers(options = {}) {
     const db = await getDatabase();
     requireAdmin(db);
-    return db.users
+    const list = db.users
       .filter((user) => user.role === "manager")
       .map(managerFromUser)
       .sort((a, b) => {
         if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
         return a.name.localeCompare(b.name);
       });
+    const offset = options.offset ?? 0;
+    const limit = options.limit;
+    return {
+      managers: limit ? list.slice(offset, offset + limit) : list,
+      hasMore: limit ? offset + limit < list.length : false,
+    };
   },
 
   async createManager(input) {
@@ -1092,16 +1098,22 @@ export const demoDataSource: DataSource = {
     return managerFromUser(user);
   },
 
-  async employees() {
+  async employees(options = {}) {
     const db = await getDatabase();
     requireAdmin(db);
-    return [...db.employees].sort((a, b) => {
+    const list = [...db.employees].sort((a, b) => {
       if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
       if (a.department !== b.department) {
         return a.department.localeCompare(b.department);
       }
       return a.name.localeCompare(b.name);
     });
+    const offset = options.offset ?? 0;
+    const limit = options.limit;
+    return {
+      employees: limit ? list.slice(offset, offset + limit) : list,
+      hasMore: limit ? offset + limit < list.length : false,
+    };
   },
 
   async createEmployee(input) {
@@ -1289,16 +1301,20 @@ export const demoDataSource: DataSource = {
       );
   },
 
-  async entries(department, limit = 100, search = "") {
+  async entries(department, limit = 100, search = "", offset = 0) {
     const db = await getDatabase();
     requireAdmin(db);
     const lotNumber = search.trim().toLowerCase();
-    return latestFirst(
+    const list = latestFirst(
       db.entries.filter(
         (entry) =>
           (!department || entry.department === department) &&
           (!lotNumber || entry.lotNo.toLowerCase().includes(lotNumber))
       )
-    ).slice(0, limit);
+    );
+    return {
+      entries: list.slice(offset, offset + limit),
+      hasMore: offset + limit < list.length,
+    };
   },
 };

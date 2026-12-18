@@ -192,6 +192,13 @@ export type EmployeeReportFile = {
   base64: string;
 };
 
+export type PagedOptions = { limit?: number; offset?: number };
+export type AdminLotsOptions = PagedOptions & {
+  status?: "all" | "active" | "completed";
+  search?: string;
+};
+export type PagedResult<T> = { hasMore: boolean } & T;
+
 export type DataSource = {
   loginAdmin(username: string, password: string): Promise<LoginResult>;
   loginManager(
@@ -215,7 +222,10 @@ export type DataSource = {
   createWorkEntry(input: CreateWorkEntryInput): Promise<WorkEntry>;
 
   adminDashboard(): Promise<AdminDashboardData>;
-  admins(masterPassword: string): Promise<AdminAccount[]>;
+  admins(
+    masterPassword: string,
+    options?: PagedOptions
+  ): Promise<PagedResult<{ admins: AdminAccount[] }>>;
   createAdmin(
     input: CreateAdminInput,
     masterPassword: string,
@@ -227,18 +237,22 @@ export type DataSource = {
   ): Promise<{ deletedLotNumber: string }>;
   adminLots(
     masterPassword: string,
-    options?: { status?: "all" | "active" | "completed"; search?: string },
-  ): Promise<AdminProductionLot[]>;
+    options?: AdminLotsOptions
+  ): Promise<PagedResult<{ lots: AdminProductionLot[] }>>;
   updateAdminLot(
     id: string,
     quantity: number,
     masterPassword: string,
   ): Promise<AdminProductionLot>;
-  managers(): Promise<Manager[]>;
+  managers(
+    options?: PagedOptions
+  ): Promise<PagedResult<{ managers: Manager[] }>>;
   createManager(input: CreateManagerInput): Promise<Manager>;
   updateManager(id: string, input: UpdateManagerInput): Promise<Manager>;
   deleteManager(id: string): Promise<void>;
-  employees(): Promise<Employee[]>;
+  employees(
+    options?: PagedOptions
+  ): Promise<PagedResult<{ employees: Employee[] }>>;
   createEmployee(input: CreateEmployeeInput): Promise<Employee>;
   updateEmployee(id: string, input: UpdateEmployeeInput): Promise<Employee>;
   deleteEmployee(id: string): Promise<void>;
@@ -253,6 +267,7 @@ export type DataSource = {
   entries(
     department?: Department,
     limit?: number,
-    search?: string
-  ): Promise<WorkEntry[]>;
+    search?: string,
+    offset?: number
+  ): Promise<PagedResult<{ entries: WorkEntry[] }>>;
 };

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -37,6 +37,8 @@ type Props = {
 
 type LotStatusFilter = "all" | "active" | "completed";
 
+const PAGE_SIZE = 25;
+
 export function AdminLotsSheet({ visible, onClose }: Props) {
   const { showToast } = useToast();
   const [mainPassword, setMainPassword] = useState("");
@@ -44,12 +46,16 @@ export function AdminLotsSheet({ visible, onClose }: Props) {
   const [loading, setLoading] = useState(false);
   const [unlockError, setUnlockError] = useState<string | null>(null);
   const [lots, setLots] = useState<AdminProductionLot[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<LotStatusFilter>("all");
   const [savingId, setSavingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const loadedOffsetRef = useRef(0);
+  const requestSeqRef = useRef(0);
 
   useEffect(() => {
     if (!visible) {
@@ -58,11 +64,15 @@ export function AdminLotsSheet({ visible, onClose }: Props) {
       setLoading(false);
       setUnlockError(null);
       setLots([]);
+      setHasMore(false);
+      setLoadingMore(false);
       setSearch("");
       setStatus("all");
       setSavingId(null);
       setSaveError(null);
       setDrafts({});
+      loadedOffsetRef.current = 0;
+      requestSeqRef.current += 1;
     }
   }, [visible]);
 
@@ -70,31 +80,75 @@ export function AdminLotsSheet({ visible, onClose }: Props) {
     status?: LotStatusFilter;
     searchText?: string;
     currentPassword?: string;
-  }) {
+  }): Promise<boolean> {
     const searchText = options?.searchText ?? search;
     const nextStatus = options?.status ?? status;
     const password = options?.currentPassword ?? mainPassword.trim();
 
-    if (!password) return;
+    if (!password) return false;
 
+    const sequence = ++requestSeqRef.current;
     setLoading(true);
     setSaveError(null);
+    setHasMore(false);
 
     try {
       const result = await data.adminLots(password, {
         status: nextStatus,
         search: searchText,
+        limit: PAGE_SIZE,
+        offset: 0,
       });
-      setLots(result);
+      if (sequence !== requestSeqRef.current) return false;
+      setLots(result.lots);
+      loadedOffsetRef.current = result.lots.length;
       setDrafts(
         Object.fromEntries(
-          result.map((lot) => [lot.id, String(lot.quantity)]),
+          result.lots.map((lot) => [lot.id, String(lot.quantity)]),
         ),
       );
+      setHasMore(result.hasMore);
+      return true;
     } catch (loadError) {
-      setUnlockError(errorMessage(loadError));
+      if (sequence === requestSeqRef.current) {
+        setUnlockError(errorMessage(loadError));
+        setLots([]);
+        setDrafts({});
+      }
+      return false;
     } finally {
-      setLoading(false);
+      if (sequence === requestSeqRef.current) setLoading(false);
+    }
+  }
+
+  async function loadMoreLots() {
+    if (!unlocked || !hasMore || loadingMore) return;
+    const password = mainPassword.trim();
+    if (!password) return;
+
+    const sequence = requestSeqRef.current;
+    setLoadingMore(true);
+    try {
+      const result = await data.adminLots(password, {
+        status,
+        search,
+        limit: PAGE_SIZE,
+        offset: loadedOffsetRef.current,
+      });
+      if (sequence !== requestSeqRef.current) return;
+      setLots((current) => [...current, ...result.lots]);
+      loadedOffsetRef.current += result.lots.length;
+      setDrafts((current) => ({
+        ...current,
+        ...Object.fromEntries(
+          result.lots.map((lot) => [lot.id, String(lot.quantity)]),
+        ),
+      }));
+      setHasMore(result.hasMore);
+    } catch (moreError) {
+      if (sequence === requestSeqRef.current) setSaveError(errorMessage(moreError));
+    } finally {
+      if (sequence === requestSeqRef.current) setLoadingMore(false);
     }
   }
 
@@ -118,26 +172,13 @@ export function AdminLotsSheet({ visible, onClose }: Props) {
       return;
     }
 
-    setLoading(true);
     setUnlockError(null);
-
-    try {
-      const result = await data.adminLots(mainPassword.trim(), {
-        status: "all",
-        search: "",
-      });
-      setLots(result);
-      setDrafts(
-        Object.fromEntries(
-          result.map((lot) => [lot.id, String(lot.quantity)]),
-        ),
-      );
-      setUnlocked(true);
-    } catch (unlockFailure) {
-      setUnlockError(errorMessage(unlockFailure));
-    } finally {
-      setLoading(false);
-    }
+    const ok = await loadLots({
+      status: "all",
+      searchText: "",
+      currentPassword: mainPassword.trim(),
+    });
+    if (ok) setUnlocked(true);
   }
 
   async function saveQuantity(lot: AdminProductionLot) {
@@ -203,6 +244,7 @@ export function AdminLotsSheet({ visible, onClose }: Props) {
     try {
       const result = await data.deleteAdminLot(lot.id, mainPassword.trim());
       setLots((current) => current.filter((item) => item.id !== lot.id));
+      loadedOffsetRef.current = Math.max(0, loadedOffsetRef.current - 1);
       setDrafts((current) => {
         const next = { ...current };
         delete next[lot.id];
@@ -267,6 +309,17 @@ export function AdminLotsSheet({ visible, onClose }: Props) {
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            scrollEventThrottle={200}
+            onScroll={({ nativeEvent }) => {
+              const { contentOffset, contentSize, layoutMeasurement } =
+                nativeEvent;
+              if (
+                contentOffset.y + layoutMeasurement.height >=
+                contentSize.height - 120
+              ) {
+                void loadMoreLots();
+              }
+            }}
           >
             {!unlocked ? (
               <>
@@ -364,7 +417,7 @@ export function AdminLotsSheet({ visible, onClose }: Props) {
                   <Text style={styles.summaryTitle}>
                     {filteredCount} lot{filteredCount === 1 ? "" : "s"} shown
                   </Text>
-                  <Text style={styles.summaryHint}>Latest 100 matching lots</Text>
+                  <Text style={styles.summaryHint}>Loading 25 lots at a time</Text>
                 </View>
 
                 <ErrorBanner message={saveError} />
@@ -519,6 +572,31 @@ export function AdminLotsSheet({ visible, onClose }: Props) {
                     </Text>
                   </View>
                 )}
+
+                {lots.length > 0 ? (
+                  <View style={styles.moreRow}>
+                    {loadingMore ? (
+                      <ActivityIndicator color={colors.primary} />
+                    ) : null}
+                    <Text style={styles.moreText}>
+                      {loadingMore
+                        ? "Loading more lots…"
+                        : hasMore
+                          ? "Scroll for more lots"
+                          : "All matching lots loaded"}
+                    </Text>
+                    {!loadingMore && hasMore ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Load more lots"
+                        onPress={() => void loadMoreLots()}
+                        style={styles.moreButton}
+                      >
+                        <Text style={styles.moreButtonText}>Load more</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
               </>
             )}
           </ScrollView>
@@ -597,6 +675,29 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.xl,
     paddingBottom: spacing.sm,
+  },
+  moreRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingVertical: spacing.md,
+  },
+  moreText: {
+    fontSize: 10.5,
+    color: colors.faint,
+    fontWeight: "500",
+  },
+  moreButton: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primarySoft,
+  },
+  moreButtonText: {
+    fontSize: 10.5,
+    color: colors.primaryDark,
+    fontWeight: "800",
   },
   lockCard: {
     alignItems: "center",

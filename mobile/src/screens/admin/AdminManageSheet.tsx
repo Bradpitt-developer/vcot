@@ -75,8 +75,8 @@ export function AdminManageSheet({ visible, onClose, currentUserId }: Props) {
     setUnlockError(null);
 
     try {
-      const result = await data.admins(mainPassword.trim());
-      setAdmins(result);
+      const result = await data.admins(mainPassword.trim(), { limit: 100 });
+      setAdmins(result.admins);
     } catch (error) {
       setUnlockError(errorMessage(error));
     } finally {
@@ -85,8 +85,8 @@ export function AdminManageSheet({ visible, onClose, currentUserId }: Props) {
   }
 
   async function refreshAdmins() {
-    const result = await data.admins(mainPassword.trim());
-    setAdmins(result);
+    const result = await data.admins(mainPassword.trim(), { limit: 100 });
+    setAdmins(result.admins);
   }
 
   async function createAdmin() {

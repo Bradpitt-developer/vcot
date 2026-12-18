@@ -17,6 +17,9 @@ import type {
   Manager,
   ManagerHomeData,
   Operation,
+  PagedOptions,
+  AdminLotsOptions,
+  PagedResult,
   ProductionLot,
   CreateProductionLotInput,
   SessionUser,
@@ -177,11 +180,18 @@ export const liveDataSource: DataSource = {
     return request<AdminDashboardData>("/admin/dashboard");
   },
 
-  async admins(masterPassword): Promise<AdminAccount[]> {
-    const result = await request<{ admins: AdminAccount[] }>("/admin/admins", {
-      headers: { "x-admin-manage-password": masterPassword },
-    });
-    return result.admins;
+  async admins(
+    masterPassword,
+    options: PagedOptions = {}
+  ): Promise<PagedResult<{ admins: AdminAccount[] }>> {
+    const query = new URLSearchParams();
+    if (options.limit !== undefined) query.set("limit", String(options.limit));
+    if (options.offset !== undefined) query.set("offset", String(options.offset));
+
+    return request<PagedResult<{ admins: AdminAccount[] }>>(
+      `/admin/admins${query.size ? `?${query.toString()}` : ""}`,
+      { headers: { "x-admin-manage-password": masterPassword } },
+    );
   },
 
   async createAdmin(input, masterPassword): Promise<AdminAccount> {
@@ -200,16 +210,20 @@ export const liveDataSource: DataSource = {
     });
   },
 
-  async adminLots(masterPassword, options = {}): Promise<AdminProductionLot[]> {
+  async adminLots(
+    masterPassword,
+    options: AdminLotsOptions = {}
+  ): Promise<PagedResult<{ lots: AdminProductionLot[] }>> {
     const query = new URLSearchParams();
     if (options.status) query.set("status", options.status);
     if (options.search?.trim()) query.set("search", options.search.trim());
+    if (options.limit !== undefined) query.set("limit", String(options.limit));
+    if (options.offset !== undefined) query.set("offset", String(options.offset));
 
-    const result = await request<{ lots: AdminProductionLot[] }>(
+    return request<PagedResult<{ lots: AdminProductionLot[] }>>(
       `/admin/lots${query.size ? `?${query.toString()}` : ""}`,
       { headers: { "x-admin-manage-password": masterPassword } },
     );
-    return result.lots;
   },
 
   async updateAdminLot(id, quantity, masterPassword): Promise<AdminProductionLot> {
@@ -235,9 +249,16 @@ export const liveDataSource: DataSource = {
     return result;
   },
 
-  async managers(): Promise<Manager[]> {
-    const result = await request<{ managers: Manager[] }>("/admin/managers");
-    return result.managers;
+  async managers(
+    options: PagedOptions = {}
+  ): Promise<PagedResult<{ managers: Manager[] }>> {
+    const query = new URLSearchParams();
+    if (options.limit !== undefined) query.set("limit", String(options.limit));
+    if (options.offset !== undefined) query.set("offset", String(options.offset));
+
+    return request<PagedResult<{ managers: Manager[] }>>(
+      `/admin/managers${query.size ? `?${query.toString()}` : ""}`,
+    );
   },
 
   async createManager(input: CreateManagerInput): Promise<Manager> {
@@ -260,9 +281,16 @@ export const liveDataSource: DataSource = {
     await request<unknown>(`/admin/managers/${id}`, { method: "DELETE" });
   },
 
-  async employees(): Promise<Employee[]> {
-    const result = await request<{ employees: Employee[] }>("/admin/employees");
-    return result.employees;
+  async employees(
+    options: PagedOptions = {}
+  ): Promise<PagedResult<{ employees: Employee[] }>> {
+    const query = new URLSearchParams();
+    if (options.limit !== undefined) query.set("limit", String(options.limit));
+    if (options.offset !== undefined) query.set("offset", String(options.offset));
+
+    return request<PagedResult<{ employees: Employee[] }>>(
+      `/admin/employees${query.size ? `?${query.toString()}` : ""}`,
+    );
   },
 
   async createEmployee(input: CreateEmployeeInput): Promise<Employee> {
@@ -343,16 +371,17 @@ export const liveDataSource: DataSource = {
   async entries(
     department?: Department,
     limit = 100,
-    search = ""
-  ): Promise<WorkEntry[]> {
+    search = "",
+    offset = 0
+  ): Promise<PagedResult<{ entries: WorkEntry[] }>> {
     const query = new URLSearchParams();
     query.set("limit", String(limit));
+    if (offset > 0) query.set("offset", String(offset));
     if (department) query.set("department", department);
     const lotNumber = search.trim();
     if (lotNumber) query.set("search", lotNumber);
-    const result = await request<{ entries: WorkEntry[] }>(
+    return request<PagedResult<{ entries: WorkEntry[] }>>(
       `/admin/entries?${query.toString()}`
     );
-    return result.entries;
   },
 };

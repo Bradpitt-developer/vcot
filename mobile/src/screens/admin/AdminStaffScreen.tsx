@@ -37,11 +37,16 @@ import { errorMessage } from "../../utils/format";
 type Props = BottomTabScreenProps<AdminTabParamList, "Staff">;
 type Segment = "managers" | "employees";
 
+const PAGE_SIZE = 25;
+
 export function AdminStaffScreen({ navigation }: Props) {
   const { showToast } = useToast();
   const [segment, setSegment] = useState<Segment>("managers");
   const [managers, setManagers] = useState<Manager[] | null>(null);
   const [employees, setEmployees] = useState<Employee[] | null>(null);
+  const [hasMoreManagers, setHasMoreManagers] = useState(false);
+  const [hasMoreEmployees, setHasMoreEmployees] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [operations, setOperations] = useState<Operation[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -61,32 +66,89 @@ export function AdminStaffScreen({ navigation }: Props) {
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [savingPassword, setSavingPassword] = useState(false);
   const loadedOnce = useRef(false);
+  const managerOffsetRef = useRef(0);
+  const employeeOffsetRef = useRef(0);
+  const requestSeqRef = useRef(0);
 
   const rootNavigation =
     navigation.getParent<NativeStackNavigationProp<AdminStackParamList>>();
 
-  const loadPeople = useCallback(async (options?: { refresh?: boolean; quiet?: boolean }) => {
-    if (options?.refresh) setRefreshing(true);
-    else if (!loadedOnce.current) setLoading(true);
+  const loadPeople = useCallback(
+    async (options?: { refresh?: boolean; quiet?: boolean }) => {
+      const sequence = ++requestSeqRef.current;
+      if (options?.refresh) setRefreshing(true);
+      else if (!loadedOnce.current) setLoading(true);
 
+      try {
+        const [managerResult, employeeResult, operationList] = await Promise.all([
+          data.managers({ limit: PAGE_SIZE }),
+          data.employees({ limit: PAGE_SIZE }),
+          data.operations(),
+        ]);
+        if (sequence !== requestSeqRef.current) return;
+
+        setManagers(managerResult.managers);
+        setEmployees(employeeResult.employees);
+        setHasMoreManagers(managerResult.hasMore);
+        setHasMoreEmployees(employeeResult.hasMore);
+        managerOffsetRef.current = managerResult.managers.length;
+        employeeOffsetRef.current = employeeResult.employees.length;
+        setOperations(operationList.filter((operation) => operation.isActive));
+        setError(null);
+        loadedOnce.current = true;
+      } catch (loadError) {
+        if (sequence === requestSeqRef.current) setError(errorMessage(loadError));
+      } finally {
+        if (sequence === requestSeqRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    []
+  );
+
+  async function loadMorePeople() {
+    if (loadingMore) return;
+    const hasMore = segment === "managers" ? hasMoreManagers : hasMoreEmployees;
+    if (!hasMore) return;
+
+    const sequence = requestSeqRef.current;
+    setLoadingMore(true);
     try {
-      const [managerList, employeeList, operationList] = await Promise.all([
-        data.managers(),
-        data.employees(),
-        data.operations(),
-      ]);
-      setManagers(managerList);
-      setEmployees(employeeList);
-      setOperations(operationList.filter((operation) => operation.isActive));
-      setError(null);
-      loadedOnce.current = true;
-    } catch (loadError) {
-      setError(errorMessage(loadError));
+      if (segment === "managers") {
+        const result = await data.managers({
+          limit: PAGE_SIZE,
+          offset: managerOffsetRef.current,
+        });
+        if (sequence !== requestSeqRef.current) return;
+        setManagers((current) => [
+          ...(current || []),
+          ...result.managers,
+        ]);
+        managerOffsetRef.current += result.managers.length;
+        setHasMoreManagers(result.hasMore);
+      } else {
+        const result = await data.employees({
+          limit: PAGE_SIZE,
+          offset: employeeOffsetRef.current,
+        });
+        if (sequence !== requestSeqRef.current) return;
+        setEmployees((current) => [
+          ...(current || []),
+          ...result.employees,
+        ]);
+        employeeOffsetRef.current += result.employees.length;
+        setHasMoreEmployees(result.hasMore);
+      }
+    } catch (moreError) {
+      if (sequence === requestSeqRef.current) {
+        showToast(errorMessage(moreError), "error");
+      }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (sequence === requestSeqRef.current) setLoadingMore(false);
     }
-  }, []);
+  }
 
   useFocusEffect(
     useCallback(() => {
@@ -146,6 +208,7 @@ export function AdminStaffScreen({ navigation }: Props) {
       setManagers((current) =>
         (current || []).filter((item) => item.id !== manager.id)
       );
+      managerOffsetRef.current = Math.max(0, managerOffsetRef.current - 1);
       showToast(`${manager.name} deleted.`, "success");
     } catch (deleteError) {
       showToast(errorMessage(deleteError), "error");
@@ -276,6 +339,7 @@ export function AdminStaffScreen({ navigation }: Props) {
       setEmployees((current) =>
         (current || []).filter((item) => item.id !== employee.id)
       );
+      employeeOffsetRef.current = Math.max(0, employeeOffsetRef.current - 1);
       showToast(`${employee.name} deleted.`, "success");
     } catch (deleteError) {
       showToast(errorMessage(deleteError), "error");
@@ -442,6 +506,28 @@ export function AdminStaffScreen({ navigation }: Props) {
               colors={[colors.primary]}
               tintColor={colors.primary}
             />
+          }
+          onEndReached={() => void loadMorePeople()}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={
+            listData.length > 0 ? (
+              <View style={styles.footerRow}>
+                {loadingMore ? (
+                  <ActivityIndicator color={colors.primary} />
+                ) : null}
+                <Text style={styles.footerNote}>
+                  {loadingMore
+                    ? "Loading more…"
+                    : segment === "managers"
+                      ? hasMoreManagers
+                        ? "Scroll for more managers"
+                        : "All managers loaded"
+                      : hasMoreEmployees
+                        ? "Scroll for more employees"
+                        : "All employees loaded"}
+                </Text>
+              </View>
+            ) : null
           }
           renderItem={({ item }) =>
             segment === "managers" ? (
@@ -970,6 +1056,18 @@ const styles = StyleSheet.create({
   listContentEmpty: {
     flexGrow: 1,
     justifyContent: "center",
+  },
+  footerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingTop: spacing.md,
+  },
+  footerNote: {
+    fontSize: 10.5,
+    color: colors.faint,
+    fontWeight: "500",
   },
   personCard: {
     flexDirection: "row",

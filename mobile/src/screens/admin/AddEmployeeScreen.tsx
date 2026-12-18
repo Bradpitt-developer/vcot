@@ -44,11 +44,11 @@ export function AddEmployeeScreen({ navigation }: Props) {
       try {
         const [operationResult, employeeResult] = await Promise.all([
           data.operations(),
-          data.employees(),
+          data.employees({ limit: 100 }),
         ]);
         if (mounted) {
           setOperations(operationResult.filter((operation) => operation.isActive));
-          setExistingEmployees(employeeResult);
+          setExistingEmployees(employeeResult.employees);
         }
       } catch {
         if (mounted) {
