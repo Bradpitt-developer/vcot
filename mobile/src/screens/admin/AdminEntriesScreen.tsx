@@ -8,6 +8,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -20,6 +21,7 @@ import {
   FileSpreadsheet,
   Mail,
   MessageCircle,
+  Search,
   X,
 } from "lucide-react-native";
 import { EmptyState } from "../../components/EmptyState";
@@ -57,6 +59,7 @@ const filters: Array<{ key: Filter; label: string }> = [
 export function AdminEntriesScreen({}: Props) {
   const [entries, setEntries] = useState<WorkEntry[] | null>(null);
   const [filter, setFilter] = useState<Filter>("ALL");
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,6 +76,7 @@ export function AdminEntriesScreen({}: Props) {
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const loadedOnce = useRef(false);
+  const searchRef = useRef("");
   const { showToast } = useToast();
 
   useEffect(() => {
@@ -94,28 +98,44 @@ export function AdminEntriesScreen({}: Props) {
     };
   }, [reportOpen]);
 
-  const loadEntries = useCallback(async (options?: { refresh?: boolean }) => {
-    if (options?.refresh) setRefreshing(true);
-    else if (!loadedOnce.current) setLoading(true);
+  const loadEntries = useCallback(
+    async (searchText: string, options?: { refresh?: boolean }) => {
+      if (options?.refresh) setRefreshing(true);
+      else if (!loadedOnce.current) setLoading(true);
 
-    try {
-      const result = await data.entries(undefined, 200);
-      setEntries(result);
-      setError(null);
-      loadedOnce.current = true;
-    } catch (loadError) {
-      setError(errorMessage(loadError));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+      try {
+        const result = await data.entries(undefined, 200, searchText);
+        setEntries(result);
+        setError(null);
+        loadedOnce.current = true;
+      } catch (loadError) {
+        setError(errorMessage(loadError));
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    []
+  );
+
+  function updateSearch(value: string) {
+    searchRef.current = value;
+    setSearch(value);
+  }
 
   useFocusEffect(
     useCallback(() => {
-      void loadEntries();
+      void loadEntries(searchRef.current);
     }, [loadEntries])
   );
+
+  useEffect(() => {
+    if (!loadedOnce.current) return;
+    const timeout = setTimeout(() => {
+      void loadEntries(search);
+    }, 300);
+    return () => clearTimeout(timeout);
+  }, [search, loadEntries]);
 
   const filteredEntries =
     filter === "ALL"
@@ -250,6 +270,29 @@ export function AdminEntriesScreen({}: Props) {
       />
 
       <View style={styles.toolbar}>
+        <View style={styles.searchWrap}>
+          <Search size={17} color={colors.muted} strokeWidth={2.2} />
+          <TextInput
+            value={search}
+            onChangeText={updateSearch}
+            placeholder="Search lot number"
+            placeholderTextColor={colors.faint}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+            style={styles.searchInput}
+          />
+          {search ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clear lot number search"
+              hitSlop={8}
+              onPress={() => updateSearch("")}
+            >
+              <X size={16} color={colors.muted} />
+            </Pressable>
+          ) : null}
+        </View>
         <View style={styles.filterRow}>
           {filters.map((item) => {
             const selected = filter === item.key;
@@ -311,25 +354,31 @@ export function AdminEntriesScreen({}: Props) {
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              onRefresh={() => void loadEntries({ refresh: true })}
+              onRefresh={() =>
+                void loadEntries(searchRef.current, { refresh: true })
+              }
               colors={[colors.primary]}
               tintColor={colors.primary}
             />
           }
           ListEmptyComponent={
             <EmptyState
-              title="No entries here"
+              title={search ? "No matching entries" : "No entries here"}
               message={
-                filter === "ALL"
-                  ? "Manager work entries will show up here."
-                  : `No ${filter === "PETTICOAT" ? "Petticoat" : "RMG"} entries have been submitted yet.`
+                search
+                  ? `No work entries found for lot “${search}”.`
+                  : filter === "ALL"
+                    ? "Manager work entries will show up here."
+                    : `No ${filter === "PETTICOAT" ? "Petticoat" : "RMG"} entries have been submitted yet.`
               }
             />
           }
           ListFooterComponent={
             filteredEntries.length > 0 ? (
               <Text style={styles.footerNote}>
-                Showing the latest 200 entries.
+                {search
+                  ? `Showing up to 200 entries for lot “${search}”.`
+                  : "Showing the latest 200 entries."}
               </Text>
             ) : null
           }
@@ -689,6 +738,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
     paddingBottom: spacing.md,
     gap: spacing.sm,
+  },
+  searchWrap: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.line,
+    paddingHorizontal: spacing.md,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 13.5,
+    color: colors.ink,
+    paddingVertical: 0,
   },
   filterRow: {
     flexDirection: "row",

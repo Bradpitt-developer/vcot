@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -232,6 +234,11 @@ export function AdminLotsSheet({ visible, onClose }: Props) {
         />
 
         <View style={styles.sheet}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
+            keyboardVerticalOffset={Platform.OS === "ios" ? 24 : 0}
+            style={styles.keyboardAvoid}
+          >
           <View style={styles.header}>
             <View style={styles.headerIcon}>
               <ClipboardList size={20} color={colors.admin} strokeWidth={2.1} />
@@ -515,6 +522,7 @@ export function AdminLotsSheet({ visible, onClose }: Props) {
               </>
             )}
           </ScrollView>
+          </KeyboardAvoidingView>
         </View>
       </View>
     </Modal>
@@ -578,6 +586,9 @@ const styles = StyleSheet.create({
   },
   closeButtonPressed: {
     backgroundColor: colors.lineSoft,
+  },
+  keyboardAvoid: {
+    flexGrow: 0,
   },
   scroll: {
     flexGrow: 0,

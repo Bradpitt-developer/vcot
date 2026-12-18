@@ -1267,14 +1267,24 @@ router.get(
       return res.status(400).json({ error: "Invalid department filter." });
     }
 
+    const search = String(req.query.search || "").trim();
     const limit = parseLimit(req.query.limit, 100, 200);
     const values: unknown[] = [];
-    let where = "";
+    const conditions: string[] = [];
 
     if (department) {
       values.push(department);
-      where = `WHERE w.department = $${values.length}`;
+      conditions.push(`w.department = $${values.length}`);
     }
+
+    if (search) {
+      values.push(`%${search}%`);
+      conditions.push(`w.lot_no ILIKE $${values.length}`);
+    }
+
+    const where = conditions.length
+      ? `WHERE ${conditions.join(" AND ")}`
+      : "";
 
     values.push(limit);
     const { rows } = await pool.query<WorkEntryRow>(

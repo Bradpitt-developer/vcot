@@ -340,10 +340,16 @@ export const liveDataSource: DataSource = {
     return result.file;
   },
 
-  async entries(department?: Department, limit = 100): Promise<WorkEntry[]> {
+  async entries(
+    department?: Department,
+    limit = 100,
+    search = ""
+  ): Promise<WorkEntry[]> {
     const query = new URLSearchParams();
     query.set("limit", String(limit));
     if (department) query.set("department", department);
+    const lotNumber = search.trim();
+    if (lotNumber) query.set("search", lotNumber);
     const result = await request<{ entries: WorkEntry[] }>(
       `/admin/entries?${query.toString()}`
     );

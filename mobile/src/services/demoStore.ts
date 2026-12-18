@@ -1289,13 +1289,16 @@ export const demoDataSource: DataSource = {
       );
   },
 
-  async entries(department, limit = 100) {
+  async entries(department, limit = 100, search = "") {
     const db = await getDatabase();
     requireAdmin(db);
+    const lotNumber = search.trim().toLowerCase();
     return latestFirst(
-      department
-        ? db.entries.filter((entry) => entry.department === department)
-        : db.entries
+      db.entries.filter(
+        (entry) =>
+          (!department || entry.department === department) &&
+          (!lotNumber || entry.lotNo.toLowerCase().includes(lotNumber))
+      )
     ).slice(0, limit);
   },
 };

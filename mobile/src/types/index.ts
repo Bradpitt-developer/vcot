@@ -250,5 +250,9 @@ export type DataSource = {
     department?: Department;
   }): Promise<WorkEntry[]>;
   adminEmployeeReport(input: EmployeeReportQuery): Promise<EmployeeReportFile>;
-  entries(department?: Department, limit?: number): Promise<WorkEntry[]>;
+  entries(
+    department?: Department,
+    limit?: number,
+    search?: string
+  ): Promise<WorkEntry[]>;
 };

@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -182,6 +184,11 @@ export function AdminManageSheet({ visible, onClose, currentUserId }: Props) {
         />
 
         <View style={styles.sheet}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
+            keyboardVerticalOffset={Platform.OS === "ios" ? 24 : 0}
+            style={styles.keyboardAvoid}
+          >
           <View style={styles.header}>
             <View style={styles.headerIcon}>
               {unlocked ? (
@@ -219,6 +226,7 @@ export function AdminManageSheet({ visible, onClose, currentUserId }: Props) {
             style={styles.scroll}
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
           >
             {!unlocked ? (
               <>
@@ -403,6 +411,7 @@ export function AdminManageSheet({ visible, onClose, currentUserId }: Props) {
               </>
             )}
           </ScrollView>
+          </KeyboardAvoidingView>
         </View>
       </View>
     </Modal>
@@ -465,6 +474,9 @@ const styles = StyleSheet.create({
   },
   closeButtonPressed: {
     backgroundColor: colors.lineSoft,
+  },
+  keyboardAvoid: {
+    flexGrow: 0,
   },
   scroll: {
     flexGrow: 0,
