@@ -1048,20 +1048,42 @@ router.patch(
     }
 
     const body = requestBody(req);
-    const quantity = Number(body.quantity);
+    const hasQuantity = body.quantity !== undefined;
+    const hasLotNo = body.lotNo !== undefined;
 
-    if (!isPositiveInteger(quantity) || quantity > 1_000_000) {
+    if (!hasQuantity && !hasLotNo) {
+      return res.status(400).json({
+        error: "Provide a quantity or a lot number to update.",
+      });
+    }
+
+    const quantity = hasQuantity ? Number(body.quantity) : null;
+    if (hasQuantity && (!isPositiveInteger(quantity) || quantity! > 1_000_000)) {
       return res.status(400).json({
         error: "Quantity must be a whole number from 1 to 1,000,000.",
       });
+    }
+
+    let lotNo: string | null = null;
+    if (hasLotNo) {
+      const raw = String(body.lotNo ?? "").trim();
+      if (raw.length < 1 || raw.length > 40 || !/^[aAbB]*\d+[aAbB]*$/.test(raw)) {
+        return res.status(400).json({
+          error:
+            "Lot number can contain only digits and the letters A or B before or after them.",
+        });
+      }
+      lotNo = raw;
     }
 
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
 
-      const existing = await client.query<Pick<AdminProductionLotRow, "id" | "lot_number">>(
-        "SELECT id, lot_number FROM production_lots WHERE id = $1 FOR UPDATE",
+      const existing = await client.query<
+        Pick<AdminProductionLotRow, "id" | "lot_number" | "department" | "status">
+      >(
+        "SELECT id, lot_number, department, status FROM production_lots WHERE id = $1 FOR UPDATE",
         [lotId],
       );
 
@@ -1070,20 +1092,65 @@ router.patch(
         return res.status(404).json({ error: "Production lot not found." });
       }
 
-      await client.query(
-        `UPDATE production_lots
-         SET quantity = $1,
-             updated_at = NOW()
-         WHERE id = $2`,
-        [quantity, lotId],
-      );
+      if (lotNo && existing.rows[0].status === "active") {
+        const duplicate = await client.query<CountRow>(
+          `SELECT count(*)::int AS count
+           FROM production_lots
+           WHERE department = $1 AND status = 'active'
+             AND lower(lot_number) = lower($2) AND id <> $3`,
+          [existing.rows[0].department, lotNo, lotId],
+        );
+        if ((duplicate.rows[0]?.count ?? 0) > 0) {
+          await client.query("ROLLBACK");
+          return res.status(409).json({
+            error: "That lot number is already used by another active lot.",
+          });
+        }
+      }
 
-      await client.query(
-        `UPDATE work_entries
-         SET quantity = $1
-         WHERE production_lot_id = $2`,
-        [quantity, lotId],
-      );
+      const sets = ["updated_at = NOW()"];
+      const values: unknown[] = [];
+      if (quantity !== null) {
+        values.push(quantity);
+        sets.push(`quantity = $${values.length}`);
+      }
+      if (lotNo !== null) {
+        values.push(lotNo);
+        sets.push(`lot_number = $${values.length}`);
+      }
+      values.push(lotId);
+
+      try {
+        await client.query(
+          `UPDATE production_lots SET ${sets.join(", ")} WHERE id = $${values.length}`,
+          values,
+        );
+      } catch (updateError) {
+        if (isUniqueViolation(updateError)) {
+          await client.query("ROLLBACK");
+          return res.status(409).json({
+            error: "That lot number is already used by another active lot.",
+          });
+        }
+        throw updateError;
+      }
+
+      if (quantity !== null) {
+        await client.query(
+          `UPDATE work_entries
+           SET quantity = $1
+           WHERE production_lot_id = $2`,
+          [quantity, lotId],
+        );
+      }
+      if (lotNo !== null) {
+        await client.query(
+          `UPDATE work_entries
+           SET lot_no = $1
+           WHERE production_lot_id = $2`,
+          [lotNo, lotId],
+        );
+      }
 
       const updated = await client.query<AdminProductionLotRow>(
         `SELECT p.id, p.manager_id, p.department, p.lot_number,

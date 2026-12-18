@@ -51,9 +51,11 @@ export function AdminManageLotsScreen({ navigation }: Props) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<LotStatusFilter>("all");
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [savingLotNoId, setSavingLotNoId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [lotNoDrafts, setLotNoDrafts] = useState<Record<string, string>>({});
   const loadedOffsetRef = useRef(0);
   const requestSeqRef = useRef(0);
   const skipAutoLoadRef = useRef(true);
@@ -87,6 +89,9 @@ export function AdminManageLotsScreen({ navigation }: Props) {
         Object.fromEntries(
           result.lots.map((lot) => [lot.id, String(lot.quantity)]),
         ),
+      );
+      setLotNoDrafts(
+        Object.fromEntries(result.lots.map((lot) => [lot.id, lot.lotNo])),
       );
       setHasMore(result.hasMore);
       return true;
@@ -124,6 +129,10 @@ export function AdminManageLotsScreen({ navigation }: Props) {
         ...Object.fromEntries(
           result.lots.map((lot) => [lot.id, String(lot.quantity)]),
         ),
+      }));
+      setLotNoDrafts((current) => ({
+        ...current,
+        ...Object.fromEntries(result.lots.map((lot) => [lot.id, lot.lotNo])),
       }));
       setHasMore(result.hasMore);
     } catch (moreError) {
@@ -181,7 +190,7 @@ export function AdminManageLotsScreen({ navigation }: Props) {
     try {
       const updated = await data.updateAdminLot(
         lot.id,
-        quantity,
+        { quantity },
         mainPassword.trim(),
       );
       setLots((current) =>
@@ -199,6 +208,35 @@ export function AdminManageLotsScreen({ navigation }: Props) {
       setSaveError(errorMessage(saveFailure));
     } finally {
       setSavingId(null);
+    }
+  }
+
+  async function saveLotNumber(lot: AdminProductionLot) {
+    const raw = (lotNoDrafts[lot.id] ?? "").trim();
+    if (raw.length < 1 || raw.length > 40 || !/^[aAbB]*\d+[aAbB]*$/.test(raw)) {
+      setSaveError(
+        "Lot number can contain only digits and the letters A or B before or after them.",
+      );
+      return;
+    }
+
+    setSavingLotNoId(lot.id);
+    setSaveError(null);
+    try {
+      const updated = await data.updateAdminLot(
+        lot.id,
+        { lotNo: raw },
+        mainPassword.trim(),
+      );
+      setLots((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      setLotNoDrafts((current) => ({ ...current, [lot.id]: updated.lotNo }));
+      showToast(`Lot number changed to ${updated.lotNo}.`, "success");
+    } catch (saveFailure) {
+      setSaveError(errorMessage(saveFailure));
+    } finally {
+      setSavingLotNoId(null);
     }
   }
 
@@ -221,6 +259,11 @@ export function AdminManageLotsScreen({ navigation }: Props) {
       setLots((current) => current.filter((item) => item.id !== lot.id));
       loadedOffsetRef.current = Math.max(0, loadedOffsetRef.current - 1);
       setDrafts((current) => {
+        const next = { ...current };
+        delete next[lot.id];
+        return next;
+      });
+      setLotNoDrafts((current) => {
         const next = { ...current };
         delete next[lot.id];
         return next;
@@ -453,6 +496,50 @@ export function AdminManageLotsScreen({ navigation }: Props) {
                           </View>
                         </View>
 
+                        <View style={styles.lotNoEdit}>
+                          <View style={styles.lotNoText}>
+                            <Text style={styles.detailLabel}>Lot number</Text>
+                            <Text style={styles.lotNoHint}>
+                              Digits + A/B only (front or back)
+                            </Text>
+                          </View>
+                          <TextInput
+                            value={lotNoDrafts[lot.id] ?? lot.lotNo}
+                            onChangeText={(value) =>
+                              setLotNoDrafts((current) => ({
+                                ...current,
+                                [lot.id]: value,
+                              }))
+                            }
+                            autoCapitalize="characters"
+                            autoCorrect={false}
+                            maxLength={40}
+                            style={styles.lotNoInput}
+                            accessibilityLabel={`Lot number for lot ${lot.lotNo}`}
+                          />
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Save lot number for lot ${lot.lotNo}`}
+                            disabled={savingLotNoId === lot.id}
+                            onPress={() => void saveLotNumber(lot)}
+                            style={({ pressed }) => [
+                              styles.saveButton,
+                              {
+                                opacity:
+                                  savingLotNoId === lot.id || pressed
+                                    ? 0.75
+                                    : 1,
+                              },
+                            ]}
+                          >
+                            {savingLotNoId === lot.id ? (
+                              <ActivityIndicator color={colors.white} />
+                            ) : (
+                              <Text style={styles.saveButtonText}>Save</Text>
+                            )}
+                          </Pressable>
+                        </View>
+
                         <View style={styles.quantityEdit}>
                           <View style={styles.quantityText}>
                             <Text style={styles.detailLabel}>Quantity (pcs)</Text>
@@ -653,6 +740,22 @@ const styles = StyleSheet.create({
   lotDetail: { flex: 1, gap: 2 },
   detailLabel: { fontSize: 9.5, fontWeight: "700", color: colors.faint },
   detailValue: { fontSize: 12, fontWeight: "700", color: colors.ink },
+  lotNoEdit: { flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.lineSoft },
+  lotNoText: { flex: 1, gap: 2 },
+  lotNoHint: { fontSize: 9, color: colors.faint, lineHeight: 12 },
+  lotNoInput: {
+    flex: 1,
+    minHeight: 38,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.canvas,
+    textAlign: "center",
+    fontSize: 14,
+    fontWeight: "800",
+    color: colors.ink,
+    paddingHorizontal: spacing.sm,
+  },
   quantityEdit: { flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.lineSoft },
   quantityText: { flex: 1 },
   quantityInput: {

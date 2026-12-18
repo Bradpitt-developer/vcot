@@ -226,12 +226,16 @@ export const liveDataSource: DataSource = {
     );
   },
 
-  async updateAdminLot(id, quantity, masterPassword): Promise<AdminProductionLot> {
+  async updateAdminLot(
+    id,
+    input,
+    masterPassword
+  ): Promise<AdminProductionLot> {
     const result = await request<{ lot: AdminProductionLot }>(
       `/admin/lots/${id}`,
       {
         method: "PATCH",
-        body: { quantity },
+        body: input,
         headers: { "x-admin-manage-password": masterPassword },
       },
     );

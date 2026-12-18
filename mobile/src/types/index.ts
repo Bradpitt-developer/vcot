@@ -241,7 +241,7 @@ export type DataSource = {
   ): Promise<PagedResult<{ lots: AdminProductionLot[] }>>;
   updateAdminLot(
     id: string,
-    quantity: number,
+    input: { quantity?: number; lotNo?: string },
     masterPassword: string,
   ): Promise<AdminProductionLot>;
   managers(
