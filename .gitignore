@@ -3,6 +3,7 @@ node_modules/
 dist/
 web-build/
 *.log
+*.tsbuildinfo
 .env
 .env.local
 .DS_Store

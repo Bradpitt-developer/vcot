@@ -13,6 +13,8 @@
     "backend": "npm --prefix backend run dev",
     "backend:build": "npm --prefix backend run build",
     "backend:start": "npm --prefix backend run build && npm --prefix backend run start",
-    "db:setup": "npm --prefix backend run db:setup"
+    "db:setup": "npm --prefix backend run db:setup",
+    "admin-web": "npm --prefix web-admin run dev",
+    "admin-web:build": "npm --prefix web-admin run build"
   }
 }
