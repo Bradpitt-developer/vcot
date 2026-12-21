@@ -9,6 +9,8 @@ cloth-manufacturing factory. Petticoat and RMG managers record daily stitching
 work; the factory admin manages managers, employees, operations, production
 lots, and reports.
 
+| Web admin | `https://admin.vcotstitchindustries.com` — React/Vite SPA in `web-admin/`, served as static files from `/home/vcotstitchindust/public_html/admin` on `server.systaio.com` |
+
 | Layer | Technology |
 | --- | --- |
 | Mobile app (`mobile/`) | Expo SDK 57, React Native 0.86, React Navigation 7, TypeScript |
@@ -23,7 +25,7 @@ the Express API. Preview (demo) mode is local-only and is not production auth.
 
 Repository: `https://github.com/Bradpitt-developer/vcot.git`, branch `main`.
 Local checkout: `F:\Employee-Management`.
-Current deployed commit: `21841bb` (`Add employee rename in task assignment and fix splash screen`).
+Current deployed commit: `679feaf` (`Add web admin dashboard with full admin controls`).
 
 Key entry points:
 
@@ -31,6 +33,7 @@ Key entry points:
 - `mobile/src/screens/admin/AdminStaffScreen.tsx` — People → Employees. The
   task/operation button opens "Assign tasks & rename", which saves both the
   employee name and their operations with one `PATCH /admin/employees/:id`.
+- `web-admin/` — browser admin console (Dashboard, People, Work entries, Reports, Manage Lots, Manage Admins) using the same API.
 - `mobile/app.config.ts` — splash screen uses the `expo-splash-screen` plugin
   with the app's `SS` icon on white; fixes the default Expo splash in APKs.
 - `mobile/src/context/AuthContext.tsx` — session handling.
