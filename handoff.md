@@ -25,7 +25,7 @@ app is local-only and is not production auth.
 
 Repository: `https://github.com/Bradpitt-developer/vcot.git`, branch `main`.
 Local checkout: `F:\Employee-Management`.
-Current deployed commit: `7217c1b` (`Add transport sheets, manager assignments and activity history`; `84fce66` was the previous deploy).
+Current deployed commit: `e50669e` (`Mount manager transport routes at /manager/transport`; `7217c1b` added transport sheets, manager assignments and activity history; `84fce66` was the previous deploy).
 
 Key entry points:
 
