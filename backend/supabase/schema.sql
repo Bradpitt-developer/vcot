@@ -219,14 +219,14 @@ CREATE INDEX IF NOT EXISTS transport_sheets_date_idx
 CREATE INDEX IF NOT EXISTS transport_sheets_manager_idx
   ON public.transport_sheets (manager_id, created_at DESC);
 
-CREATE OR REPLACE FUNCTION public.valid_transport_bales(values text[])
+CREATE OR REPLACE FUNCTION public.valid_transport_bales(bale_values text[])
 RETURNS boolean
 LANGUAGE sql
 IMMUTABLE
 AS $$
   SELECT NOT EXISTS (
     SELECT 1
-    FROM unnest(coalesce(values, ARRAY[]::text[])) AS bale
+    FROM unnest(coalesce(bale_values, ARRAY[]::text[])) AS bale
     WHERE coalesce(bale, '') <> '' AND coalesce(bale, '') !~ '^[0-9]{4}$'
   );
 $$;
