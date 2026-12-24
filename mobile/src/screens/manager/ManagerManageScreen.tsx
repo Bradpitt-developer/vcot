@@ -19,7 +19,6 @@ import {
   Save,
   Trash2,
   Truck,
-  UserRound,
 } from "lucide-react-native";
 
 import { PrimaryButton } from "../../components/Buttons";
@@ -52,7 +51,7 @@ function formatSheetDateTime(iso: string): string {
 
 export function ManagerManageScreen() {
   const { showToast } = useToast();
-  const [view, setView] = useState<"options" | "manager" | "transport">("options");
+  const [view, setView] = useState<"options" | "transport">("options");
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -255,47 +254,6 @@ export function ManagerManageScreen() {
             subtitle="Work options assigned by your admin"
             border={false}
           />
-          <View style={styles.headingBlock}>
-            <Text style={styles.eyebrow}>MANAGE OPTIONS</Text>
-            <Text style={styles.heading}>Choose an option</Text>
-            <Text style={styles.description}>
-              Open Manager to see the work options your admin has allowed for you.
-            </Text>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Manager options"
-            onPress={() => {
-              setSaveError(null);
-              setView("manager");
-            }}
-            style={({ pressed }) => [
-              styles.roleCard,
-              { borderColor: pressed ? colors.primary : colors.line, opacity: pressed ? 0.86 : 1 },
-            ]}
-          >
-            <View style={[styles.roleIcon, { backgroundColor: colors.primarySoft }]}>
-              <UserRound size={27} color={colors.primary} strokeWidth={2} />
-            </View>
-            <View style={styles.roleText}>
-              <Text style={styles.roleTitle}>Manager</Text>
-              <Text style={styles.roleDescription}>
-                Assigned work options for your account
-              </Text>
-            </View>
-            <View style={styles.arrow}>
-              <ChevronRight size={19} color={colors.muted} strokeWidth={2.2} />
-            </View>
-          </Pressable>
-        </ScrollView>
-      ) : view === "manager" ? (
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-          <ScreenHeader
-            title="Manager"
-            subtitle="Work options assigned by your admin"
-            onBack={() => setView("options")}
-            border={false}
-          />
           {loading ? (
             <ActivityIndicator color={colors.primary} style={styles.spinner} />
           ) : loadError ? (
@@ -306,8 +264,8 @@ export function ManagerManageScreen() {
           ) : (
             <>
               <View style={styles.headingBlock}>
-                <Text style={styles.eyebrow}>ASSIGNED OPTIONS</Text>
-                <Text style={styles.heading}>Your work options</Text>
+                <Text style={styles.eyebrow}>MANAGE OPTIONS</Text>
+                <Text style={styles.heading}>Choose an option</Text>
                 <Text style={styles.description}>
                   Only options allowed by your admin appear here.
                 </Text>
@@ -341,7 +299,7 @@ export function ManagerManageScreen() {
               ) : (
                 <EmptyState
                   title="No work options assigned"
-                  message="Ask your admin to assign Transport or another work option to your account."
+                  message="Ask your admin to assign Transport to your account."
                 />
               )}
             </>
@@ -367,7 +325,7 @@ export function ManagerManageScreen() {
           <ScreenHeader
             title="Transport"
             subtitle="Sheets, LR numbers and bale details"
-            onBack={() => setView("manager")}
+            onBack={() => setView("options")}
           />
           {loadError ? (
             <View>
