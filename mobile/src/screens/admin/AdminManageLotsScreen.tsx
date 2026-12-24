@@ -545,7 +545,7 @@ export function AdminManageLotsScreen({ navigation }: Props) {
                             </Text>
                             <Text style={styles.lotMeta} numberOfLines={2}>
                               Created {formatDate(lot.createdAt)} · {lot.entryCount} record
-                              {lot.entryCount === 1 ? "" : "s"} · Meter {lot.meter} · Area {lot.area}
+                              {lot.entryCount === 1 ? "" : "s"} · Meter {lot.meter}
                             </Text>
                           </View>
                         </View>

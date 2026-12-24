@@ -152,7 +152,7 @@ export default function Lots() {
           return (
             <div className="lot-card" key={lot.id}>
               <div className="lot-title"><strong>Lot {lot.lotNo}</strong><span className={`pill ${lot.status === "completed" ? "active" : "disabled"}`}>{lot.status}</span></div>
-              <div className="lot-meta">@{lot.managerUsername} · {lot.managerName}<br />{lot.entryCount} records · Meter {lot.meter} · Area {lot.area} · Width {lot.width} · Panel {lot.panel}</div>
+              <div className="lot-meta">@{lot.managerUsername} · {lot.managerName}<br />{lot.entryCount} records · Meter {lot.meter} · Width {lot.width} · Panel {lot.panel}</div>
               <div className="lot-edit">
                 <label>Lot no.</label>
                 <input value={draft.lotNo} onChange={(e) => setDrafts((current) => ({ ...current, [lot.id]: { ...draft, lotNo: e.target.value } }))} />
