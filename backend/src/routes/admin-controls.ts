@@ -417,12 +417,17 @@ router.get("/transport/report", asyncHandler(async (req, res) => {
 
 router.get("/transport/report/pdf", asyncHandler(async (req, res) => {
   const date = String(req.query.date ?? "");
+  const section = String(req.query.section ?? "");
   if (!isDateKey(date)) {
     res.status(400).json({ error: "Choose a valid date (YYYY-MM-DD)." });
     return;
   }
-  const { claimed, unclaimed } = await loadTransportReportRows(date);
-  const file = await buildTransportReportPdf(date, claimed, unclaimed);
+  if (section !== "claimed" && section !== "unclaimed") {
+    res.status(400).json({ error: "Choose Claimed or Unclaimed." });
+    return;
+  }
+  const rows = (await loadTransportReportRows(date))[section];
+  const file = await buildTransportReportPdf(date, section, rows);
   res.json({ file });
 }));
 

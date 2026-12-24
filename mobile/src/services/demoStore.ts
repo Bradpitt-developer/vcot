@@ -1423,6 +1423,16 @@ export const demoDataSource: DataSource = {
       .sort((a, b) => b.serialId - a.serialId);
   },
 
+  async transportSheetBySerial(serialId: number): Promise<TransportSheet | null> {
+    const db = await getDatabase();
+    const manager = requireManager(db);
+    return (
+      (db.transportSheets ?? []).find(
+        (sheet) => sheet.serialId === serialId && sheet.managerId === manager.id
+      ) ?? null
+    );
+  },
+
   async createTransportSheet(input) {
     const db = await getDatabase();
     const manager = requireManager(db);

@@ -211,6 +211,24 @@ router.get("/sheets", asyncHandler(async (req, res) => {
   res.json({ sheets: await hydrateSheets(pool, result.rows) });
 }));
 
+router.get("/sheets/by-serial/:serialId", asyncHandler(async (req, res) => {
+  const serial = Number.parseInt(String(req.params.serialId), 10);
+  if (!Number.isInteger(serial) || serial < 1) {
+    res.status(400).json({ error: "Enter a valid sheet ID." });
+    return;
+  }
+  const result = await pool.query<SheetHeaderRow>(
+    `${SHEET_SELECT} WHERE s.serial_id = $1 AND s.manager_id = $2`,
+    [serial, res.locals.scope.id],
+  );
+  if (result.rows.length === 0) {
+    res.status(404).json({ error: `Sheet #${serial} was not found for your account.` });
+    return;
+  }
+  const [sheet] = await hydrateSheets(pool, result.rows);
+  res.json({ sheet });
+}));
+
 router.get("/sheets/:id", asyncHandler(async (req, res) => {
   if (!isUuid(req.params.id)) {
     res.status(400).json({ error: "Invalid sheet ID." });

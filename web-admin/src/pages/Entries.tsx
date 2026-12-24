@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type Department, type TransportReportRow, type WorkEntry } from "../api";
+import { api, type Department, type WorkEntry } from "../api";
 
 const PAGE = 50;
 
@@ -24,8 +24,6 @@ export default function Entries({ reportsOnly = false }: { reportsOnly?: boolean
   const [downloading, setDownloading] = useState(false);
   const [reportTab, setReportTab] = useState<"production" | "transport">("production");
   const [transportDate, setTransportDate] = useState(today());
-  const [transportData, setTransportData] = useState<{ claimed: TransportReportRow[]; unclaimed: TransportReportRow[] } | null>(null);
-  const [transportLoading, setTransportLoading] = useState(false);
 
   async function load(nextOffset = 0, term = search, dept = department) {
     try {
@@ -62,27 +60,11 @@ export default function Entries({ reportsOnly = false }: { reportsOnly?: boolean
     finally { setDownloading(false); }
   }
 
-  useEffect(() => {
-    if (!reportsOnly || reportTab !== "transport" || !transportDate) return;
-    let active = true;
-    setTransportLoading(true);
-    api.transportReport(transportDate)
-      .then((result) => {
-        if (active) {
-          setTransportData({ claimed: result.claimed, unclaimed: result.unclaimed });
-          setError("");
-        }
-      })
-      .catch((err) => { if (active) setError((err as Error).message); })
-      .finally(() => { if (active) setTransportLoading(false); });
-    return () => { active = false; };
-  }, [reportsOnly, reportTab, transportDate]);
-
-  async function downloadTransportPdf() {
+  async function downloadTransportPdf(section: "claimed" | "unclaimed") {
     setDownloading(true);
     setError("");
     try {
-      const result = await api.transportReportPdf(transportDate);
+      const result = await api.transportReportPdf(transportDate, section);
       saveFile(result.file.base64, result.file.contentType || "application/pdf", result.file.filename);
     } catch (err) { setError((err as Error).message); }
     finally { setDownloading(false); }
@@ -117,47 +99,20 @@ export default function Entries({ reportsOnly = false }: { reportsOnly?: boolean
             <p className="hint" style={{ marginTop: 14 }}>The report contains one sheet per operation, matching the app's report format.</p>
           </div>
         ) : (
-          <>
-            <div className="card" style={{ maxWidth: 620 }}>
-              <div className="field"><label>Report date</label><input type="date" value={transportDate} onChange={(e) => setTransportDate(e.target.value)} /></div>
-              <button className="btn" onClick={() => void downloadTransportPdf()} disabled={downloading || !transportDate}>
-                {downloading ? "Preparing…" : "Download PDF report"}
+          <div className="card" style={{ maxWidth: 620 }}>
+            <div className="field"><label>Report date</label><input type="date" value={transportDate} onChange={(e) => setTransportDate(e.target.value)} /></div>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <button className="btn" onClick={() => void downloadTransportPdf("claimed")} disabled={downloading || !transportDate}>
+                {downloading ? "Preparing…" : "Download Claimed PDF"}
               </button>
-              <p className="hint" style={{ marginTop: 14 }}>
-                The PDF lists Claimed and Unclaimed entries with SL No., LR No., Transport Name, a blank area for starting and ending dates, and bordered boxes for each Bale No.
-              </p>
+              <button className="btn secondary" onClick={() => void downloadTransportPdf("unclaimed")} disabled={downloading || !transportDate}>
+                {downloading ? "Preparing…" : "Download Unclaimed PDF"}
+              </button>
             </div>
-            {(["claimed", "unclaimed"] as const).map((section) => {
-              const rows = transportData?.[section] ?? [];
-              return (
-                <div key={section} style={{ marginTop: 18 }}>
-                  <div className="page-head"><div>
-                    <h1 style={{ fontSize: 16 }}>{section === "claimed" ? "Claimed" : "Unclaimed"} ({rows.length})</h1>
-                    <p>Transport entries for {transportDate}</p>
-                  </div></div>
-                  <div className="table-wrap">
-                    <table>
-                      <thead><tr><th>SL No.</th><th>LR No.</th><th>Transport name</th><th>Bale count</th><th>Manager</th></tr></thead>
-                      <tbody>
-                        {rows.map((row, index) => (
-                          <tr key={`${row.sheetSerialId}-${row.slNo}-${index}`}>
-                            <td>{row.slNo}</td>
-                            <td><strong>{row.lrNo}</strong></td>
-                            <td>{row.transportName}</td>
-                            <td>{row.baleNos.filter(Boolean).length}/{row.nagNo}</td>
-                            <td>{row.managerName}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    {!transportLoading && rows.length === 0 ? (
-                      <div className="empty">No {section} entries for this date.</div>
-                    ) : null}
-                  </div>
-                </div>
-              );
-            })}
-          </>
+            <p className="hint" style={{ marginTop: 14 }}>
+              Each PDF uses SL No., auto start Date, Transport name, LR No., blank Starting date, NAG, blank Ending date, Bale No. cells and Bales completed. Multi-page reports repeat the header on every page.
+            </p>
+          </div>
         )}
       </>
     );

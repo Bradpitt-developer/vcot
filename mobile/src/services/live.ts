@@ -407,6 +407,18 @@ export const liveDataSource: DataSource = {
     return result.sheets;
   },
 
+  async transportSheetBySerial(serialId: number): Promise<TransportSheet | null> {
+    try {
+      const result = await request<{ sheet: TransportSheet }>(
+        `/manager/transport/sheets/by-serial/${serialId}`
+      );
+      return result.sheet;
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("was not found")) return null;
+      throw error;
+    }
+  },
+
   async createTransportSheet(input: {
     transportNameId: string;
     entries: { lrNo: string; nagNo: number; baleNos?: string[] }[];

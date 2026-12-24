@@ -322,6 +322,7 @@ export type DataSource = {
 
   transportNames(): Promise<TransportName[]>;
   transportSheets(): Promise<TransportSheet[]>;
+  transportSheetBySerial(serialId: number): Promise<TransportSheet | null>;
   createTransportSheet(input: {
     transportNameId: string;
     entries: { lrNo: string; nagNo: number; baleNos?: string[] }[];

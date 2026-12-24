@@ -72,6 +72,10 @@ export function ManagerManageScreen() {
   const [baleDrafts, setBaleDrafts] = useState<Record<string, string[]>>({});
   const [addingToSheet, setAddingToSheet] = useState<string | null>(null);
   const [sheetDrafts, setSheetDrafts] = useState<Record<string, DraftEntry[]>>({});
+  const [sheetIdInput, setSheetIdInput] = useState("");
+  const [openedSerial, setOpenedSerial] = useState<number | null>(null);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [lookupLoading, setLookupLoading] = useState(false);
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
@@ -242,6 +246,29 @@ export function ManagerManageScreen() {
       setSaveError(errorMessage(error));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleOpenSheetById = async () => {
+    setLookupError(null);
+    const serial = Number.parseInt(sheetIdInput.replace(/\D/g, ""), 10);
+    if (!Number.isInteger(serial) || serial < 1) {
+      setLookupError("Enter a valid sheet ID number.");
+      return;
+    }
+    setLookupLoading(true);
+    try {
+      const sheet = await data.transportSheetBySerial(serial);
+      if (!sheet) {
+        setLookupError(`Sheet #${serial} was not found for your account.`);
+        return;
+      }
+      setOpenedSerial(sheet.serialId);
+      setSaveError(null);
+    } catch (error) {
+      setLookupError(errorMessage(error));
+    } finally {
+      setLookupLoading(false);
     }
   };
 
@@ -485,14 +512,60 @@ export function ManagerManageScreen() {
                 </Text>
               </View>
 
-              <SectionHeader title="Saved sheets" actionLabel={`${sheets.length} sheet(s)`} />
+              <SectionHeader title="Open saved sheet by ID" />
+              <View style={styles.card}>
+                <TextField
+                  label="Sheet ID"
+                  hint="Enter the number after #"
+                  placeholder="e.g. 12"
+                  keyboardType="number-pad"
+                  maxLength={8}
+                  value={sheetIdInput}
+                  onChangeText={(value) => {
+                    setSheetIdInput(value.replace(/\D/g, ""));
+                    setLookupError(null);
+                  }}
+                />
+                <ErrorBanner message={lookupError} />
+                <View style={styles.rowActions}>
+                  <PrimaryButton
+                    label="Open sheet"
+                    compact
+                    loading={lookupLoading}
+                    onPress={() => void handleOpenSheetById()}
+                  />
+                  {openedSerial !== null ? (
+                    <PrimaryButton
+                      label="Show all sheets"
+                      variant="outline"
+                      compact
+                      onPress={() => {
+                        setOpenedSerial(null);
+                        setLookupError(null);
+                      }}
+                    />
+                  ) : null}
+                </View>
+                <Text style={styles.hint}>
+                  Reopen your sheet on any later day to fill remaining bale numbers or add more LR entries.
+                </Text>
+              </View>
+
+              <SectionHeader
+                title="Saved sheets"
+                actionLabel={
+                  openedSerial !== null ? `Showing Sheet #${openedSerial}` : `${sheets.length} sheet(s)`
+                }
+              />
               {sheets.length === 0 ? (
                 <EmptyState
                   title="No sheets yet"
                   message="Save a sheet above to start recording LR and bale numbers."
                 />
               ) : (
-                sheets.map((sheet) => (
+                sheets
+                  .filter((sheet) => openedSerial === null || sheet.serialId === openedSerial)
+                  .map((sheet) => (
                   <View key={sheet.id} style={styles.card}>
                     <View style={styles.sheetHeader}>
                       <View style={styles.sheetIcon}>
