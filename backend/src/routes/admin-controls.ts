@@ -6,6 +6,8 @@ import type { ActivityRow, Department, TransportNameRow } from "../types";
 import { activitySummary, recordActivity, toActivity } from "../utils/activity";
 import { loadAllAssignments, toManagerAssignment } from "../utils/manager-assignments";
 import { asyncHandler } from "../utils/http";
+import { buildTransportReportPdf } from "../utils/transport-pdf";
+import { isDateKey, loadTransportReportRows } from "../utils/transport-report";
 import { isDepartment, isUuid, parseLimit } from "../utils/validation";
 import type { ManagerAssignmentRow } from "../types";
 
@@ -401,19 +403,32 @@ router.delete("/assignments/:id", asyncHandler(async (req, res) => {
 }));
 
 // ---------------------------------------------------------------------------
-// Activity history (read-only)
+// Transport report (admin dashboard only)
 // ---------------------------------------------------------------------------
 
-function isDateKey(value: unknown): value is string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return (
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day
-  );
-}
+router.get("/transport/report", asyncHandler(async (req, res) => {
+  const date = String(req.query.date ?? "");
+  if (!isDateKey(date)) {
+    res.status(400).json({ error: "Choose a valid date (YYYY-MM-DD)." });
+    return;
+  }
+  res.json({ date, ...(await loadTransportReportRows(date)) });
+}));
+
+router.get("/transport/report/pdf", asyncHandler(async (req, res) => {
+  const date = String(req.query.date ?? "");
+  if (!isDateKey(date)) {
+    res.status(400).json({ error: "Choose a valid date (YYYY-MM-DD)." });
+    return;
+  }
+  const { claimed, unclaimed } = await loadTransportReportRows(date);
+  const file = await buildTransportReportPdf(date, claimed, unclaimed);
+  res.json({ file });
+}));
+
+// ---------------------------------------------------------------------------
+// Activity history (read-only)
+// ---------------------------------------------------------------------------
 
 router.get("/activity", asyncHandler(async (req, res) => {
   const scope = String(req.query.scope ?? "all");

@@ -15,7 +15,6 @@ import type {
   Department,
   TransportEntry,
   TransportEntryRow,
-  TransportReportRow,
   TransportSheet,
 } from "../types";
 
@@ -37,6 +36,7 @@ type SheetHeaderRow = {
   id: string;
   serial_id: number;
   sheet_date: Date | string;
+  sheet_at: Date | string;
   department: Department;
   manager_id: string;
   manager_name: string;
@@ -79,7 +79,7 @@ function toEntry(row: TransportEntryRow): TransportEntry {
 }
 
 const SHEET_SELECT = `
-  SELECT s.id, s.serial_id, s.sheet_date, s.department, s.manager_id,
+  SELECT s.id, s.serial_id, s.sheet_date, s.sheet_at, s.department, s.manager_id,
          u.name AS manager_name, s.transport_name_id, t.name AS transport_name,
          s.created_at, s.updated_at
   FROM public.transport_sheets s
@@ -108,6 +108,7 @@ async function hydrateSheets(
     id: row.id,
     serialId: Number(row.serial_id),
     sheetDate: dateKey(row.sheet_date),
+    sheetAt: iso(row.sheet_at),
     department: row.department,
     managerId: row.manager_id,
     managerName: row.manager_name,
@@ -117,17 +118,6 @@ async function hydrateSheets(
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   }));
-}
-
-function isDateKey(value: unknown): value is string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return (
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day
-  );
 }
 
 type NewEntryInput = { lrNo: string; nagNo: number };
@@ -270,8 +260,8 @@ router.post("/sheets", asyncHandler(async (req, res) => {
 
     const sheetResult = await client.query<{ id: string }>(
       `INSERT INTO public.transport_sheets
-         (sheet_date, department, manager_id, transport_name_id)
-       VALUES ((now() AT TIME ZONE 'Asia/Kolkata')::date, $1, $2, $3)
+         (sheet_date, sheet_at, department, manager_id, transport_name_id)
+       VALUES ((now() AT TIME ZONE 'Asia/Kolkata')::date, now(), $1, $2, $3)
        RETURNING id`,
       [scope.department, scope.id, transportNameId],
     );
@@ -471,52 +461,6 @@ router.patch("/sheets/:id", asyncHandler(async (req, res) => {
   );
   const [sheet] = await hydrateSheets(pool, updated.rows);
   res.json({ sheet });
-}));
-
-router.get("/report", asyncHandler(async (req, res) => {
-  const date = String(req.query.date ?? "");
-  if (!isDateKey(date)) {
-    res.status(400).json({ error: "Choose a valid date (YYYY-MM-DD)." });
-    return;
-  }
-  const result = await pool.query<{
-    sl_no: number;
-    lr_no: string;
-    transport_name: string;
-    serial_id: number;
-    manager_name: string;
-    department: Department;
-    nag_no: number;
-    bale_nos: string[];
-  }>(
-    `SELECT e.sl_no, e.lr_no, t.name AS transport_name, s.serial_id,
-            u.name AS manager_name, s.department, e.nag_no, e.bale_nos
-     FROM public.transport_entries e
-     JOIN public.transport_sheets s ON s.id = e.sheet_id
-     JOIN public.transport_names t ON t.id = s.transport_name_id
-     JOIN public.staff_users u ON u.id = s.manager_id
-     WHERE s.sheet_date = $1::date
-     ORDER BY s.serial_id ASC, e.sl_no ASC`,
-    [date],
-  );
-
-  const claimed: TransportReportRow[] = [];
-  const unclaimed: TransportReportRow[] = [];
-  for (const row of result.rows) {
-    const baleNos = Array.isArray(row.bale_nos) ? row.bale_nos : [];
-    const count = baleCount(baleNos.map((value) => (value === null ? "" : String(value))));
-    const item: TransportReportRow = {
-      slNo: Number(row.sl_no),
-      lrNo: String(row.lr_no).trim(),
-      transportName: row.transport_name,
-      sheetSerialId: Number(row.serial_id),
-      managerName: row.manager_name,
-      department: row.department,
-    };
-    if (count === Number(row.nag_no)) claimed.push(item);
-    else unclaimed.push(item);
-  }
-  res.json({ date, claimed, unclaimed });
 }));
 
 export default router;

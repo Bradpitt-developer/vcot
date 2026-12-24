@@ -24,7 +24,6 @@ import type {
   CreateProductionLotInput,
   SessionUser,
   TransportName,
-  TransportReportRow,
   TransportSheet,
   WorkEntry,
 } from "../types";
@@ -431,17 +430,5 @@ export const liveDataSource: DataSource = {
       { method: "PATCH", body: input }
     );
     return result.sheet;
-  },
-
-  async transportReport(date: string): Promise<{
-    date: string;
-    claimed: TransportReportRow[];
-    unclaimed: TransportReportRow[];
-  }> {
-    return request<{
-      date: string;
-      claimed: TransportReportRow[];
-      unclaimed: TransportReportRow[];
-    }>(`/manager/transport/report?date=${encodeURIComponent(date)}`);
   },
 };

@@ -12,7 +12,6 @@ import type {
   ProductionLot,
   SessionUser,
   TransportName,
-  TransportReportRow,
   TransportSheet,
   WorkEntry,
 } from "../types";
@@ -1446,6 +1445,7 @@ export const demoDataSource: DataSource = {
       id: makeId("tsheet"),
       serialId,
       sheetDate: dateKeyInTimeZone(new Date()),
+      sheetAt: now,
       department: manager.department as Department,
       managerId: manager.id,
       managerName: manager.name,
@@ -1541,35 +1541,6 @@ export const demoDataSource: DataSource = {
     sheet.updatedAt = new Date().toISOString();
     await persist(db);
     return sheet;
-  },
-
-  async transportReport(date): Promise<{
-    date: string;
-    claimed: TransportReportRow[];
-    unclaimed: TransportReportRow[];
-  }> {
-    const db = await getDatabase();
-    requireManager(db);
-    const claimed: TransportReportRow[] = [];
-    const unclaimed: TransportReportRow[] = [];
-    for (const sheet of db.transportSheets ?? []) {
-      if (sheet.sheetDate !== date) continue;
-      for (const entry of sheet.entries) {
-        const row: TransportReportRow = {
-          slNo: entry.slNo,
-          lrNo: entry.lrNo,
-          transportName: sheet.transportName,
-          sheetSerialId: sheet.serialId,
-          managerName: sheet.managerName,
-          department: sheet.department,
-        };
-        if (entry.status === "Claimed") claimed.push(row);
-        else unclaimed.push(row);
-      }
-    }
-    const bySerial = (a: TransportReportRow, b: TransportReportRow) =>
-      a.sheetSerialId - b.sheetSerialId || a.slNo - b.slNo;
-    return { date, claimed: claimed.sort(bySerial), unclaimed: unclaimed.sort(bySerial) };
   },
 };
 

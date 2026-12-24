@@ -149,6 +149,7 @@ export type TransportSheet = {
   id: string;
   serialId: number;
   sheetDate: string;
+  sheetAt: string;
   department: Department;
   managerId: string;
   managerName: string;
@@ -157,15 +158,6 @@ export type TransportSheet = {
   entries: TransportEntry[];
   createdAt: string;
   updatedAt: string;
-};
-
-export type TransportReportRow = {
-  slNo: number;
-  lrNo: string;
-  transportName: string;
-  sheetSerialId: number;
-  managerName: string;
-  department: Department;
 };
 
 export type ManagerHomeData = {
@@ -341,9 +333,4 @@ export type DataSource = {
       addEntries?: { lrNo: string; nagNo: number }[];
     }
   ): Promise<TransportSheet>;
-  transportReport(date: string): Promise<{
-    date: string;
-    claimed: TransportReportRow[];
-    unclaimed: TransportReportRow[];
-  }>;
 };

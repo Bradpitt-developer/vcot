@@ -213,6 +213,9 @@ CREATE TABLE IF NOT EXISTS public.transport_sheets (
     FOREIGN KEY (transport_name_id) REFERENCES public.transport_names (id) ON DELETE RESTRICT
 );
 
+ALTER TABLE public.transport_sheets
+  ADD COLUMN IF NOT EXISTS sheet_at timestamptz NOT NULL DEFAULT now();
+
 CREATE INDEX IF NOT EXISTS transport_sheets_date_idx
   ON public.transport_sheets (sheet_date DESC, serial_id DESC);
 
@@ -246,6 +249,13 @@ CREATE TABLE IF NOT EXISTS public.transport_entries (
   CONSTRAINT transport_entries_bale_length_check CHECK (cardinality(bale_nos) = nag_no),
   CONSTRAINT transport_entries_bale_format_check CHECK (public.valid_transport_bales(bale_nos))
 );
+
+-- Ensure the bale format constraint uses the current validation function.
+ALTER TABLE public.transport_entries
+  DROP CONSTRAINT IF EXISTS transport_entries_bale_format_check;
+ALTER TABLE public.transport_entries
+  ADD CONSTRAINT transport_entries_bale_format_check
+  CHECK (public.valid_transport_bales(bale_nos));
 
 CREATE INDEX IF NOT EXISTS transport_entries_sheet_idx
   ON public.transport_entries (sheet_id, sl_no);

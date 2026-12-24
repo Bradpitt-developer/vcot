@@ -37,6 +37,11 @@ export type ManagerAssignment = {
   department: Department; workStep: string; lotNo: string | null;
   createdAt: string; updatedAt: string;
 };
+export type TransportReportRow = {
+  slNo: number; lrNo: string; transportName: string;
+  sheetSerialId: number; managerName: string; department: Department;
+  nagNo: number; baleNos: string[];
+};
 export type ActivityRecord = {
   id: string; actorId: string; actorName: string; actorRole: "admin" | "manager";
   occurredAt: string; department: Department | null; area: string;
@@ -140,6 +145,14 @@ export const api = {
   report: (from: string, to: string, department: Department | "ALL", status: "completed" | "uncompleted") =>
     request<{ file: { filename: string; contentType: string; base64: string } }>(
       `/admin/reports/production?from=${from}&to=${to}&department=${department === "ALL" ? "" : department}&operationId=all&status=${status}`,
+    ),
+  transportReport: (date: string) =>
+    request<{ date: string; claimed: TransportReportRow[]; unclaimed: TransportReportRow[] }>(
+      `/admin/transport/report?date=${encodeURIComponent(date)}`,
+    ),
+  transportReportPdf: (date: string) =>
+    request<{ file: { filename: string; contentType: string; base64: string } }>(
+      `/admin/transport/report/pdf?date=${encodeURIComponent(date)}`,
     ),
   transportNames: (activeOnly = false) =>
     request<{ names: TransportName[] }>(`/admin/transport-names?activeOnly=${activeOnly ? "true" : "false"}`),

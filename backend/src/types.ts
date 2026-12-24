@@ -227,6 +227,7 @@ export interface TransportSheet {
   id: string;
   serialId: number;
   sheetDate: string;
+  sheetAt: string;
   department: Department;
   managerId: string;
   managerName: string;
