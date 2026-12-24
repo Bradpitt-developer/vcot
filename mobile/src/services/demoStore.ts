@@ -1519,10 +1519,6 @@ export const demoDataSource: DataSource = {
         entry.status = entry.baleCount === entry.nagNo ? "Claimed" : "Unclaimed";
         entry.updatedAt = new Date().toISOString();
       }
-      const allBales = sheet.entries.flatMap((entry) => entry.baleNos.filter(Boolean));
-      if (new Set(allBales).size !== allBales.length) {
-        throw new DemoError("Bale Nos. must be unique within the sheet.", 400);
-      }
     }
 
     if (input.addEntries && input.addEntries.length > 0) {
@@ -1533,11 +1529,6 @@ export const demoDataSource: DataSource = {
       const nextSl =
         sheet.entries.reduce((max, entry) => Math.max(max, entry.slNo), 0) + 1;
       const now = new Date().toISOString();
-      const existingBales = sheet.entries.flatMap((entry) => entry.baleNos.filter(Boolean));
-      const addedBales = additions.flatMap((addition) => addition.baleNos.filter(Boolean));
-      if (new Set([...existingBales, ...addedBales]).size !== existingBales.length + addedBales.length) {
-        throw new DemoError("Bale Nos. must be unique within the sheet.", 400);
-      }
       additions.forEach((addition, index) => {
         const baleCount = addition.baleNos.filter(Boolean).length;
         sheet.entries.push({
@@ -1584,7 +1575,6 @@ function validateDemoTransportEntries(
     throw new DemoError("Add between 1 and 50 entries at a time.", 400);
   }
   const usedLrs = new Set(sheets.flatMap((sheet) => sheet.entries.map((entry) => entry.lrNo)));
-  const usedBales = new Set(sheets.flatMap((sheet) => sheet.entries.flatMap((entry) => entry.baleNos.filter(Boolean))));
   const seen = new Set<string>();
   return entries.map((entry) => {
     const lrNo = String(entry.lrNo ?? "").trim();
@@ -1605,12 +1595,6 @@ function validateDemoTransportEntries(
     }
     if (baleNos.some((value) => value !== "" && !/^\d{1,6}$/.test(value))) {
       throw new DemoError(`Each filled Bale No. for LR No. ${lrNo} must be 1 to 6 digits.`, 400);
-    }
-    for (const value of baleNos.filter(Boolean)) {
-      if (usedBales.has(value)) {
-        throw new DemoError("Bale Nos. must be unique within the sheet.", 400);
-      }
-      usedBales.add(value);
     }
     return { lrNo, nagNo, baleNos };
   });

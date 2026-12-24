@@ -121,11 +121,6 @@ export function ManagerManageScreen() {
     const used = new Set(
       knownSheets.flatMap((sheet) => sheet.entries.map((entry) => entry.lrNo))
     );
-    const usedBales = new Set(
-      knownSheets.flatMap((sheet) =>
-        sheet.entries.flatMap((entry) => entry.baleNos.filter(Boolean))
-      )
-    );
     const seen = new Set<string>();
     const parsed: { lrNo: string; nagNo: number; baleNos: string[] }[] = [];
     for (const draft of entries) {
@@ -144,12 +139,6 @@ export function ManagerManageScreen() {
       const baleNos = resizeBaleNos(draft.baleNos, draft.nagNo);
       if (baleNos.some((value) => value !== "" && !/^\d{1,6}$/.test(value))) {
         throw new Error(`Each filled Bale No. for LR No. ${lrNo} must be 1 to 6 digits.`);
-      }
-      for (const value of baleNos.filter(Boolean)) {
-        if (usedBales.has(value)) {
-          throw new Error("Bale Nos. must be unique within the sheet.");
-        }
-        usedBales.add(value);
       }
       parsed.push({ lrNo, nagNo, baleNos });
     }
@@ -215,10 +204,6 @@ export function ManagerManageScreen() {
           if (value !== "" && !/^\d{1,6}$/.test(value)) {
             throw new Error(`Each filled Bale No. for LR No. ${entry.lrNo} must be 1 to 6 digits.`);
           }
-        }
-        const filled = values.filter(Boolean);
-        if (new Set(filled).size !== filled.length) {
-          throw new Error("Bale Nos. must be unique within the sheet.");
         }
         baleNos[entry.id] = values;
       }

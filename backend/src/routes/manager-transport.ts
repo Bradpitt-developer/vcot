@@ -170,13 +170,6 @@ function validateBaleValues(values: unknown, nagNo: number, lrNo: string): strin
     }
     return value;
   });
-  const filled = normalized.filter((value) => value !== "");
-  if (new Set(filled).size !== filled.length) {
-    throw Object.assign(
-      new Error(`Bale Nos. on LR No. ${lrNo} must be unique within the sheet.`),
-      { status: 400 },
-    );
-  }
   return normalized;
 }
 
@@ -289,13 +282,6 @@ router.post("/sheets", asyncHandler(async (req, res) => {
       [scope.department, scope.id, transportNameId],
     );
     sheetId = sheetResult.rows[0].id;
-
-    const allBales = entries.flatMap((entry) => entry.baleNos.filter(Boolean));
-    if (new Set(allBales).size !== allBales.length) {
-      await client.query("ROLLBACK");
-      res.status(400).json({ error: "Bale Nos. must be unique within the sheet." });
-      return;
-    }
 
     for (let index = 0; index < entries.length; index += 1) {
       const entry = entries[index];
@@ -413,19 +399,6 @@ router.patch("/sheets/:id", asyncHandler(async (req, res) => {
         changes.push(`${String(row.lr_no).trim()}: ${validated.filter(Boolean).length || "none"} bale(s) filled`);
         plannedBales.set(entryId, validated);
       }
-    }
-
-    const allBales: string[] = [];
-    for (const values of plannedBales.values()) {
-      for (const value of values) if (value !== "") allBales.push(value);
-    }
-    for (const entry of addEntries) {
-      for (const value of entry.baleNos) if (value !== "") allBales.push(value);
-    }
-    if (new Set(allBales).size !== allBales.length) {
-      await client.query("ROLLBACK");
-      res.status(400).json({ error: "Bale Nos. must be unique within the sheet." });
-      return;
     }
 
     for (const [entryId, values] of plannedBales.entries()) {
