@@ -50,7 +50,6 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
   const [employeeId, setEmployeeId] = useState<string | null>(null);
   const [operationId, setOperationId] = useState<string | null>(null);
   const [meter, setMeter] = useState("");
-  const [area, setArea] = useState("");
   const [width, setWidth] = useState("");
   const [panel, setPanel] = useState("");
   const [remarks, setRemarks] = useState("");
@@ -208,12 +207,17 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
       return;
     }
 
-    const numbers = [meter, area, width, panel].map((value) =>
+    if (!meter.trim() || !width.trim() || !panel.trim()) {
+      setLotError("Meter, width and panel are compulsory.");
+      return;
+    }
+
+    const numbers = [meter, width, panel].map((value) =>
       Number(value.replace(/,/g, "").trim())
     );
 
     if (numbers.some((value) => !Number.isFinite(value) || value < 0)) {
-      setLotError("Meter, area, width and panel must be valid numbers.");
+      setLotError("Meter, width and panel must be valid numbers.");
       return;
     }
 
@@ -230,16 +234,14 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
         employeeId,
         lotNo: lotNo.trim(),
         meter: numbers[0],
-        area: numbers[1],
-        width: numbers[2],
-        panel: numbers[3],
+        width: numbers[1],
+        panel: numbers[2],
         remarks: remarks.trim() || undefined,
         quantity,
       });
 
       showToast(`Lot ${lot.lotNo} started.`, "success");
       setMeter("");
-      setArea("");
       setWidth("");
       setPanel("");
       setRemarks("");
@@ -464,26 +466,14 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
             icon={<UserRound size={17} color={colors.muted} strokeWidth={2} />}
           />
 
-          <View style={styles.twoColumns}>
-            <TextField
-              label="Meter"
-              required
-              keyboardType="decimal-pad"
-              value={meter}
-              onChangeText={setMeter}
-              placeholder="e.g. 12.5"
-              containerStyle={styles.columnField}
-            />
-            <TextField
-              label="Area"
-              required
-              keyboardType="decimal-pad"
-              value={area}
-              onChangeText={setArea}
-              placeholder="e.g. 300"
-              containerStyle={styles.columnField}
-            />
-          </View>
+          <TextField
+            label="Meter"
+            required
+            keyboardType="decimal-pad"
+            value={meter}
+            onChangeText={setMeter}
+            placeholder="e.g. 12.5"
+          />
 
           <View style={styles.twoColumns}>
             <TextField
@@ -537,6 +527,9 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
             disabled={
               !employeeId ||
               !lotNo.trim() ||
+              !meter.trim() ||
+              !width.trim() ||
+              !panel.trim() ||
               !allowsStep("Cutting", shownLotNo || null) ||
               quantity < 1 ||
               quantity > 1_000_000

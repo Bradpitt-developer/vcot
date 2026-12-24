@@ -98,7 +98,7 @@ export type CreateProductionLotInput = {
   employeeId: string;
   lotNo: string;
   meter: number;
-  area: number;
+  area?: number;
   width: number;
   panel: number;
   remarks?: string;

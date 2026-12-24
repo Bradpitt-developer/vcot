@@ -158,7 +158,10 @@ router.post(
     const employeeId = String(body.employeeId || "").trim();
     const lotNumber = cleanText(body.lotNo);
     const meter = numericInput(body.meter);
-    const area = numericInput(body.area);
+    const area =
+      body.area === undefined || body.area === null || body.area === ""
+        ? 0
+        : numericInput(body.area);
     const width = numericInput(body.width);
     const panel = numericInput(body.panel);
     const remarks = cleanText(body.remarks);
@@ -314,7 +317,6 @@ router.post(
           employee: employee.name,
           pcs: quantity,
           meter,
-          area,
           width,
           panel,
         }),

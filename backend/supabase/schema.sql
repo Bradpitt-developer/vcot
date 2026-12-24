@@ -110,6 +110,10 @@ CREATE TABLE IF NOT EXISTS public.production_lots (
     FOREIGN KEY (manager_id) REFERENCES public.staff_users (id) ON DELETE RESTRICT
 );
 
+-- Area is no longer entered in the production workflow; keep historical values.
+ALTER TABLE public.production_lots
+  ALTER COLUMN area SET DEFAULT 0;
+
 CREATE UNIQUE INDEX IF NOT EXISTS production_lots_active_lot_unique
   ON public.production_lots (department, lower(lot_number))
   WHERE status = 'active';

@@ -824,22 +824,20 @@ export const demoDataSource: DataSource = {
     }
 
     const meter = Number(input.meter);
-    const area = Number(input.area);
+    const area = 0;
     const width = Number(input.width);
     const panel = Number(input.panel);
     const quantity = validateQuantity(input.quantity);
 
     if (
       !Number.isFinite(meter) ||
-      !Number.isFinite(area) ||
       !Number.isFinite(width) ||
       !Number.isFinite(panel) ||
       meter < 0 ||
-      area < 0 ||
       width < 0 ||
       panel < 0
     ) {
-      throw new DemoError("Meter, area, width and panel must be valid numbers.");
+      throw new DemoError("Meter, width and panel are required and must be valid numbers.");
     }
 
     const now = new Date().toISOString();
