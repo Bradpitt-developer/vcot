@@ -251,7 +251,8 @@ for both domains, old vhosts temporarily proxy to AWS during DNS cache expiry.
   (`filled / NAG`). Mobile has a `Manage` bottom tab showing the `Transport` card
   directly (only when assigned), with sheets plus "Open saved sheet by ID"
   (`GET /manager/transport/sheets/by-serial/:serialId`, owner-only) to edit any
-  saved sheet on a later day.
+  saved sheet on a later day. The `transport_sheet_serial_seq` was reset to 1 on
+  2026-12-24 after removing the two test sheets (#6, #7); the next sheet created is `Sheet #1`.
 - **Admin credentials check:** an API login smoke test with `ADMIN_USERNAME` /
   `ADMIN_PASSWORD` from `backend/.env` returned 401 while the deployed database
   has a different admin password hash; verify/rotate `.env` before relying on
