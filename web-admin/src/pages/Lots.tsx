@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { LockKeyhole } from "lucide-react";
-import { api, type ProductionLot } from "../api";
+import { api, getMainPassword, setMainPassword, type ProductionLot } from "../api";
 
 const PAGE = 25;
 
 export default function Lots() {
-  const [master, setMaster] = useState("");
+  const [master, setMaster] = useState(() => getMainPassword());
   const [unlocked, setUnlocked] = useState(false);
   const [error, setError] = useState("");
   const [lots, setLots] = useState<ProductionLot[]>([]);
@@ -32,9 +32,35 @@ export default function Lots() {
   }
 
   async function unlock() {
-    if (!master.trim()) { setError("Enter the main admin password."); return; }
-    const ok = await load(0, "", "all", master.trim());
-    if (ok) { skipRef.current = true; setUnlocked(true); }
+    const password = master.trim();
+    if (!password) { setError("Enter the main admin password."); return; }
+    const ok = await load(0, "", "all", password);
+    if (ok) {
+      setMainPassword(password);
+      skipRef.current = true;
+      setUnlocked(true);
+    } else {
+      setMainPassword("");
+    }
+  }
+
+  useEffect(() => {
+    const saved = getMainPassword();
+    if (!saved) return;
+    void (async () => {
+      const ok = await load(0, "", "all", saved);
+      if (ok) { skipRef.current = true; setUnlocked(true); }
+      else setMainPassword("");
+    })();
+  }, []);
+
+  function forget() {
+    setMainPassword("");
+    setMaster("");
+    setUnlocked(false);
+    setLots([]);
+    setHasMore(false);
+    setError("");
   }
 
   useEffect(() => {
@@ -93,7 +119,10 @@ export default function Lots() {
 
   return (
     <>
-      <div className="page-head"><div><h1>Manage lots</h1><p>{lots.length} lot{lots.length === 1 ? "" : "s"} loaded · edit pcs or lot number.</p></div></div>
+      <div className="page-head">
+        <div><h1>Manage lots</h1><p>{lots.length} lot{lots.length === 1 ? "" : "s"} loaded · edit pcs or lot number.</p></div>
+        <button className="btn secondary small" onClick={forget}>Lock main admin access</button>
+      </div>
       {error ? <div className="error">{error}</div> : null}
       <div className="toolbar">
         <div className="search"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search lot number or manager" /></div>

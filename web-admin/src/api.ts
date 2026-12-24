@@ -1,5 +1,6 @@
 const BASE = (import.meta.env.VITE_API_URL || "https://api.vcotstitchindustries.com").replace(/\/+$/, "");
 const TOKEN_KEY = "silaisaathi.admin.token";
+const MAIN_KEY = "silaisaathi.admin.main";
 
 export type Department = "PETTICOAT" | "RMG";
 
@@ -36,7 +37,18 @@ export function getToken(): string {
 }
 export function setToken(token: string): void {
   if (token) sessionStorage.setItem(TOKEN_KEY, token);
-  else sessionStorage.removeItem(TOKEN_KEY);
+  else {
+    sessionStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(MAIN_KEY);
+  }
+}
+
+export function getMainPassword(): string {
+  return sessionStorage.getItem(MAIN_KEY) || "";
+}
+export function setMainPassword(password: string): void {
+  if (password) sessionStorage.setItem(MAIN_KEY, password);
+  else sessionStorage.removeItem(MAIN_KEY);
 }
 
 type Options = {

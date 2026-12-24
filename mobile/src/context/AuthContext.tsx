@@ -9,6 +9,7 @@ import React, {
 } from "react";
 
 import { data } from "../services/data";
+import { clearMainAdminPassword } from "../services/mainAdmin";
 import { setSessionToken } from "../services/session";
 import type { Department, SessionUser } from "../types";
 
@@ -53,6 +54,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (error) {
       console.warn("Session could not be cleared from this device.", error);
     }
+    await clearMainAdminPassword();
   }, []);
 
   useEffect(() => {
@@ -69,6 +71,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch {
         setSessionToken(null);
         await AsyncStorage.removeItem(TOKEN_KEY).catch(() => {});
+        await clearMainAdminPassword();
       } finally {
         if (mounted) setReady(true);
       }

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -30,6 +30,11 @@ import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import type { AdminStackParamList } from "../../navigation/types";
 import { data } from "../../services/data";
+import {
+  clearMainAdminPassword,
+  loadMainAdminPassword,
+  saveMainAdminPassword,
+} from "../../services/mainAdmin";
 import type { AdminAccount } from "../../types";
 import { confirmAction } from "../../utils/confirm";
 import { errorMessage, formatDate } from "../../utils/format";
@@ -57,16 +62,48 @@ export function AdminManageAdminsScreen({ navigation }: Props) {
       setUnlockError("Enter the main admin password.");
       return;
     }
+    const password = mainPassword.trim();
     setUnlocking(true);
     setUnlockError(null);
     try {
-      const result = await data.admins(mainPassword.trim(), { limit: PAGE_SIZE });
+      const result = await data.admins(password, { limit: PAGE_SIZE });
       setAdmins(result.admins);
+      await saveMainAdminPassword(password);
     } catch (unlockFailure) {
       setUnlockError(errorMessage(unlockFailure));
+      await clearMainAdminPassword();
     } finally {
       setUnlocking(false);
     }
+  }
+
+  useEffect(() => {
+    let mounted = true;
+    void (async () => {
+      const saved = await loadMainAdminPassword();
+      if (!mounted || !saved) return;
+      setMainPassword(saved);
+      setUnlocking(true);
+      try {
+        const result = await data.admins(saved, { limit: PAGE_SIZE });
+        if (!mounted) return;
+        setAdmins(result.admins);
+      } catch {
+        if (mounted) await clearMainAdminPassword();
+      } finally {
+        if (mounted) setUnlocking(false);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  async function forgetMainAccess() {
+    await clearMainAdminPassword();
+    setMainPassword("");
+    setAdmins(null);
+    setUnlockError(null);
   }
 
   async function createAdmin() {
@@ -150,6 +187,22 @@ export function AdminManageAdminsScreen({ navigation }: Props) {
             : "Main admin access required"
         }
         onBack={() => navigation.goBack()}
+        right={
+          admins !== null ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Forget saved main admin access"
+              onPress={() => void forgetMainAccess()}
+              style={({ pressed }) => [
+                styles.forgetButton,
+                { opacity: pressed ? 0.65 : 1 },
+              ]}
+            >
+              <Lock size={14} color={colors.muted} strokeWidth={2.2} />
+              <Text style={styles.forgetButtonText}>Lock</Text>
+            </Pressable>
+          ) : undefined
+        }
       />
       <KeyboardAvoidingView
         style={styles.flex}
@@ -375,6 +428,22 @@ const styles = StyleSheet.create({
     fontSize: 10,
     lineHeight: 15,
     textAlign: "center",
+  },
+  forgetButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  forgetButtonText: {
+    fontSize: 10.5,
+    fontWeight: "700",
+    color: colors.muted,
   },
   summaryRow: {
     flexDirection: "row",

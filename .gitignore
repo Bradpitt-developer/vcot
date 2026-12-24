@@ -4,6 +4,7 @@ dist/
 web-build/
 *.log
 *.tsbuildinfo
+*.pem
 .env
 .env.local
 .DS_Store

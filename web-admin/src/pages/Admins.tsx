@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LockKeyhole } from "lucide-react";
-import { api, type AdminAccount } from "../api";
+import { api, getMainPassword, setMainPassword, type AdminAccount } from "../api";
 
 export default function Admins() {
-  const [master, setMaster] = useState("");
+  const [master, setMaster] = useState(() => getMainPassword());
   const [admins, setAdmins] = useState<AdminAccount[] | null>(null);
   const [error, setError] = useState("");
   const [formOpen, setFormOpen] = useState(false);
@@ -11,12 +11,33 @@ export default function Admins() {
   const [busy, setBusy] = useState(false);
 
   async function unlock() {
-    if (!master.trim()) { setError("Enter the main admin password."); return; }
+    const password = master.trim();
+    if (!password) { setError("Enter the main admin password."); return; }
     try {
-      const result = await api.admins(master.trim());
+      const result = await api.admins(password);
+      setAdmins(result.admins);
+      setMainPassword(password);
+      setError("");
+    } catch (err) {
+      setError((err as Error).message);
+      setMainPassword("");
+    }
+  }
+
+  useEffect(() => {
+    const saved = getMainPassword();
+    if (!saved) return;
+    void api.admins(saved).then((result) => {
       setAdmins(result.admins);
       setError("");
-    } catch (err) { setError((err as Error).message); }
+    }).catch(() => setMainPassword(""));
+  }, []);
+
+  function forget() {
+    setMainPassword("");
+    setMaster("");
+    setAdmins(null);
+    setError("");
   }
 
   async function create() {
@@ -66,7 +87,10 @@ export default function Admins() {
     <>
       <div className="page-head">
         <div><h1>Manage admins</h1><p>{admins.length} admin account{admins.length === 1 ? "" : "s"}.</p></div>
-        <button className="btn" onClick={() => setFormOpen(true)}>+ Add admin</button>
+        <div style={{ display: "flex", gap: 10 }}>
+          <button className="btn secondary small" onClick={forget}>Lock main admin access</button>
+          <button className="btn" onClick={() => setFormOpen(true)}>+ Add admin</button>
+        </div>
       </div>
       {error ? <div className="error">{error}</div> : null}
       <div className="table-wrap">

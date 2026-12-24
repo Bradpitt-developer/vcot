@@ -30,6 +30,11 @@ import { colors, radii, spacing } from "../../constants/theme";
 import { useToast } from "../../context/ToastContext";
 import type { AdminStackParamList } from "../../navigation/types";
 import { data } from "../../services/data";
+import {
+  clearMainAdminPassword,
+  loadMainAdminPassword,
+  saveMainAdminPassword,
+} from "../../services/mainAdmin";
 import type { AdminProductionLot } from "../../types";
 import { confirmAction } from "../../utils/confirm";
 import { errorMessage, formatDate } from "../../utils/format";
@@ -165,10 +170,49 @@ export function AdminManageLotsScreen({ navigation }: Props) {
       searchText: "",
       currentPassword: mainPassword.trim(),
     });
+    const password = mainPassword.trim();
     if (ok) {
+      await saveMainAdminPassword(password);
       skipAutoLoadRef.current = true;
       setUnlocked(true);
+    } else {
+      await clearMainAdminPassword();
     }
+  }
+
+  useEffect(() => {
+    let mounted = true;
+    void (async () => {
+      const saved = await loadMainAdminPassword();
+      if (!mounted || !saved) return;
+      setMainPassword(saved);
+      const ok = await loadLots({
+        status: "all",
+        searchText: "",
+        currentPassword: saved,
+      });
+      if (!mounted) return;
+      if (ok) {
+        skipAutoLoadRef.current = true;
+        setUnlocked(true);
+      } else {
+        await clearMainAdminPassword();
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  async function forgetMainAccess() {
+    await clearMainAdminPassword();
+    setMainPassword("");
+    setUnlocked(false);
+    setLots([]);
+    setDrafts({});
+    setLotNoDrafts({});
+    setHasMore(false);
+    setUnlockError(null);
   }
 
   async function saveQuantity(lot: AdminProductionLot) {
@@ -286,6 +330,22 @@ export function AdminManageLotsScreen({ navigation }: Props) {
             : "Main admin access required"
         }
         onBack={() => navigation.goBack()}
+        right={
+          unlocked ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Forget saved main admin access"
+              onPress={() => void forgetMainAccess()}
+              style={({ pressed }) => [
+                styles.forgetButton,
+                { opacity: pressed ? 0.65 : 1 },
+              ]}
+            >
+              <Lock size={14} color={colors.muted} strokeWidth={2.2} />
+              <Text style={styles.forgetButtonText}>Lock</Text>
+            </Pressable>
+          ) : undefined
+        }
       />
       <KeyboardAvoidingView
         style={styles.flex}
@@ -686,6 +746,22 @@ const styles = StyleSheet.create({
     fontSize: 10,
     lineHeight: 15,
     textAlign: "center",
+  },
+  forgetButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  forgetButtonText: {
+    fontSize: 10.5,
+    fontWeight: "700",
+    color: colors.muted,
   },
   searchWrap: {
     minHeight: 44,
