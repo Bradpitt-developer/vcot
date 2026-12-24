@@ -25,7 +25,7 @@ app is local-only and is not production auth.
 
 Repository: `https://github.com/Bradpitt-developer/vcot.git`, branch `main`.
 Local checkout: `F:\Employee-Management`.
-Current deployed commit: `dcc2de1` (`Redesign transport PDF, split downloads and add sheet ID lookup`; earlier deploys: `6d8b408` added bale inputs to entry forms, `e87ad22` used 6-digit numeric bale numbers, `cfe7fda` moved the transport report PDF to admin reports and added the Manage options tab, `e50669e` fixed the `/manager/transport` mount, `7217c1b` added transport sheets, manager assignments and activity history).
+Current deployed commit: `467db9f` (`Allow duplicate bale numbers within a sheet`; earlier deploys: `dcc2de1` redesigned the transport PDF, split downloads and added sheet ID lookup, `6d8b408` added bale inputs to entry forms, `e87ad22` used 6-digit numeric bale numbers, `cfe7fda` moved the transport report PDF to admin reports and added the Manage options tab, `e50669e` fixed the `/manager/transport` mount, `7217c1b` added transport sheets, manager assignments and activity history).
 
 Key entry points:
 
