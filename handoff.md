@@ -25,7 +25,7 @@ app is local-only and is not production auth.
 
 Repository: `https://github.com/Bradpitt-developer/vcot.git`, branch `main`.
 Local checkout: `F:\Employee-Management`.
-Current deployed commit: `84fce66` (`Persist admin web session across tabs and remove gate flash`).
+Current deployed commit: `7217c1b` (`Add transport sheets, manager assignments and activity history`; `84fce66` was the previous deploy).
 
 Key entry points:
 
@@ -233,8 +233,18 @@ for both domains, old vhosts temporarily proxy to AWS during DNS cache expiry.
 
 - **EAS free-plan build quota** was exhausted on 2026-12-24 and resets
   **2027-01-01**. The APK at commit `1c32bda` (https://expo.dev/artifacts/eas/_MXR7DHo4HCseF0NmjPYozXIdMtyX08gPV5AgAA2zHo.apk)
-  already remembers main-admin access; commit `84fce66` adds the no-flash
-  loading state and updated on-screen text and needs a new APK after quota resets.
+  already remembers main-admin access; the deployed commit `7217c1b` adds the
+  no-flash loading state, Transport sheets/report, assignment-gated manager
+  access and updated on-screen text, so a new APK is needed after quota resets.
+- **New tables on AWS** (`transport_names`, `transport_sheets`, `transport_entries`,
+  `manager_assignments`, `activity_log`) were applied via `psql -f supabase/schema.sql`
+  after a `pg_dump` backup in `/home/ubuntu/backups/`. Managers are locked down
+  until an admin assigns `(work step, optional lot no.)` pairs on the website;
+  add Transport Names and assignments before rolling out the new APK.
+- **Admin credentials check:** an API login smoke test with `ADMIN_USERNAME` /
+  `ADMIN_PASSWORD` from `backend/.env` returned 401 while the deployed database
+  has a different admin password hash; verify/rotate `.env` before relying on
+  automated admin login checks.
 - After 24–48 hours of stable AWS operation, deactivate the old app deployment
   on `server.systaio.com` (stop `silai-saathi-api`, keep other apps).
 - Set a CloudWatch **Billing Alarm at $1** and enable invoice emails in AWS.
