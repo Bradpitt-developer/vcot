@@ -25,7 +25,7 @@ app is local-only and is not production auth.
 
 Repository: `https://github.com/Bradpitt-developer/vcot.git`, branch `main`.
 Local checkout: `F:\Employee-Management`.
-Current deployed commit: `cfe7fda` (`Move transport report PDF to admin reports and add Manage options tab`; earlier deploys: `e50669e` fixed the `/manager/transport` mount, `7217c1b` added transport sheets, manager assignments and activity history).
+Current deployed commit: `e87ad22` (`Use 6-digit numeric bale numbers`; earlier deploys: `cfe7fda` moved the transport report PDF to admin reports and added the Manage options tab, `e50669e` fixed the `/manager/transport` mount, `7217c1b` added transport sheets, manager assignments and activity history).
 
 Key entry points:
 
