@@ -230,7 +230,7 @@ AS $$
   SELECT NOT EXISTS (
     SELECT 1
     FROM unnest(coalesce(bale_values, ARRAY[]::text[])) AS bale
-    WHERE coalesce(bale, '') <> '' AND coalesce(bale, '') !~ '^[0-9]{4}$'
+    WHERE coalesce(bale, '') <> '' AND coalesce(bale, '') !~ '^[0-9]{6}$'
   );
 $$;
 

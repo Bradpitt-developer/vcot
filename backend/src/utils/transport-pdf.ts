@@ -20,10 +20,10 @@ const COL_TRANSPORT = 205;
 const COL_START_DATE = 340;
 const COL_END_DATE = 395;
 const COL_BALES = 450;
-const BOX_WIDTH = 20;
+const BOX_WIDTH = 30;
 const BOX_HEIGHT = 16;
 const BOX_GAP = 2;
-const BOXES_PER_LINE = 17;
+const BOXES_PER_LINE = 11;
 
 function formatDate(key: string): string {
   const [year, month, day] = key.split("-").map(Number);
@@ -87,7 +87,7 @@ function drawRow(doc: PDFKit.PDFDocument, row: TransportPdfRow, y: number): numb
       doc
         .fillColor("#102A2E")
         .font("Helvetica")
-        .fontSize(8)
+        .fontSize(7.5)
         .text(value, boxX, boxY + 4, { width: BOX_WIDTH, align: "center" });
     }
   });

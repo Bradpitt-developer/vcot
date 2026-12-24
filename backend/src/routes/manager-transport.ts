@@ -157,9 +157,9 @@ function validateBaleValues(values: unknown, nagNo: number, lrNo: string): strin
   }
   const normalized = values.map((value) => {
     if (value === null || value === undefined || value === "") return "";
-    if (typeof value !== "string" || !/^\d{4}$/.test(value)) {
+    if (typeof value !== "string" || !/^\d{6}$/.test(value)) {
       throw Object.assign(
-        new Error(`Each filled Bale No. for LR No. ${lrNo} must be exactly 4 digits.`),
+        new Error(`Each filled Bale No. for LR No. ${lrNo} must be exactly 6 digits.`),
         { status: 400 },
       );
     }

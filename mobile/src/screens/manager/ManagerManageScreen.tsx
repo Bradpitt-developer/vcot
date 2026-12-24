@@ -163,7 +163,7 @@ export function ManagerManageScreen() {
   };
 
   const setBaleValue = (entryId: string, nagNo: number, index: number, value: string) => {
-    const cleaned = value.replace(/\D/g, "").slice(0, 4);
+    const cleaned = value.replace(/\D/g, "").slice(0, 6);
     setBaleDrafts((current) => {
       const list = current[entryId] ?? Array(nagNo).fill("");
       const next = [...list];
@@ -182,8 +182,8 @@ export function ManagerManageScreen() {
           throw new Error(`Provide exactly ${entry.nagNo} bale box(es) for LR No. ${entry.lrNo}.`);
         }
         for (const value of values) {
-          if (value !== "" && !/^\d{4}$/.test(value)) {
-            throw new Error(`Each filled Bale No. for LR No. ${entry.lrNo} must be exactly 4 digits.`);
+          if (value !== "" && !/^\d{6}$/.test(value)) {
+            throw new Error(`Each filled Bale No. for LR No. ${entry.lrNo} must be exactly 6 digits.`);
           }
         }
         const filled = values.filter(Boolean);
@@ -549,10 +549,10 @@ export function ManagerManageScreen() {
                                   onChangeText={(text) =>
                                     setBaleValue(entry.id, entry.nagNo, index, text)
                                   }
-                                  placeholder="0000"
+                                  placeholder="000000"
                                   placeholderTextColor={colors.faint}
                                   keyboardType="number-pad"
-                                  maxLength={4}
+                                  maxLength={6}
                                   selectTextOnFocus
                                   style={styles.baleInput}
                                 />
@@ -881,7 +881,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   baleBox: {
-    width: 68,
+    width: 82,
     borderRadius: radii.sm,
     backgroundColor: colors.surface,
     borderWidth: 1,

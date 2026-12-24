@@ -1498,9 +1498,9 @@ export const demoDataSource: DataSource = {
             400
           );
         }
-        if (rawValues.some((value) => value !== "" && !/^\d{4}$/.test(value))) {
+        if (rawValues.some((value) => value !== "" && !/^\d{6}$/.test(value))) {
           throw new DemoError(
-            `Each filled Bale No. for LR No. ${entry.lrNo} must be exactly 4 digits.`,
+            `Each filled Bale No. for LR No. ${entry.lrNo} must be exactly 6 digits.`,
             400
           );
         }
