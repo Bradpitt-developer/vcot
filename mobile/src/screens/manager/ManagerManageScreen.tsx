@@ -33,7 +33,12 @@ import { data } from "../../services/data";
 import type { TransportName, TransportSheet } from "../../types";
 import { errorMessage } from "../../utils/format";
 
-type DraftEntry = { lrNo: string; nagNo: string };
+type DraftEntry = { lrNo: string; nagNo: string; baleNos: string[] };
+
+function resizeBaleNos(current: string[], nagNoText: string): string[] {
+  const count = Math.min(100, Number.parseInt(nagNoText.replace(/\D/g, ""), 10) || 0);
+  return Array.from({ length: count }, (_, index) => current[index] ?? "");
+}
 
 function formatSheetDateTime(iso: string): string {
   const date = new Date(iso);
@@ -63,7 +68,7 @@ export function ManagerManageScreen() {
   const [names, setNames] = useState<TransportName[]>([]);
   const [sheets, setSheets] = useState<TransportSheet[]>([]);
   const [selectedNameId, setSelectedNameId] = useState<string | null>(null);
-  const [draftEntries, setDraftEntries] = useState<DraftEntry[]>([{ lrNo: "", nagNo: "" }]);
+  const [draftEntries, setDraftEntries] = useState<DraftEntry[]>([{ lrNo: "", nagNo: "", baleNos: [] }]);
   const [baleDrafts, setBaleDrafts] = useState<Record<string, string[]>>({});
   const [addingToSheet, setAddingToSheet] = useState<string | null>(null);
   const [sheetDrafts, setSheetDrafts] = useState<Record<string, DraftEntry[]>>({});
@@ -107,12 +112,17 @@ export function ManagerManageScreen() {
   const validateDraftEntries = (
     entries: DraftEntry[],
     knownSheets: TransportSheet[]
-  ): { lrNo: string; nagNo: number }[] => {
+  ): { lrNo: string; nagNo: number; baleNos: string[] }[] => {
     const used = new Set(
       knownSheets.flatMap((sheet) => sheet.entries.map((entry) => entry.lrNo))
     );
+    const usedBales = new Set(
+      knownSheets.flatMap((sheet) =>
+        sheet.entries.flatMap((entry) => entry.baleNos.filter(Boolean))
+      )
+    );
     const seen = new Set<string>();
-    const parsed: { lrNo: string; nagNo: number }[] = [];
+    const parsed: { lrNo: string; nagNo: number; baleNos: string[] }[] = [];
     for (const draft of entries) {
       const lrNo = draft.lrNo.trim();
       if (!/^\d{15}$/.test(lrNo)) {
@@ -126,7 +136,17 @@ export function ManagerManageScreen() {
       if (!Number.isInteger(nagNo) || nagNo < 1 || nagNo > 100) {
         throw new Error("NAG No. must be a whole number from 1 to 100.");
       }
-      parsed.push({ lrNo, nagNo });
+      const baleNos = resizeBaleNos(draft.baleNos, draft.nagNo);
+      if (baleNos.some((value) => value !== "" && !/^\d{1,6}$/.test(value))) {
+        throw new Error(`Each filled Bale No. for LR No. ${lrNo} must be 1 to 6 digits.`);
+      }
+      for (const value of baleNos.filter(Boolean)) {
+        if (usedBales.has(value)) {
+          throw new Error("Bale Nos. must be unique within the sheet.");
+        }
+        usedBales.add(value);
+      }
+      parsed.push({ lrNo, nagNo, baleNos });
     }
     return parsed;
   };
@@ -144,7 +164,7 @@ export function ManagerManageScreen() {
         transportNameId: selectedNameId,
         entries,
       });
-      setDraftEntries([{ lrNo: "", nagNo: "" }]);
+      setDraftEntries([{ lrNo: "", nagNo: "", baleNos: [] }]);
       await load(true);
       showToast(`Sheet #${created.serialId} saved.`, "success");
     } catch (error) {
@@ -181,8 +201,8 @@ export function ManagerManageScreen() {
           throw new Error(`Provide exactly ${entry.nagNo} bale box(es) for LR No. ${entry.lrNo}.`);
         }
         for (const value of values) {
-          if (value !== "" && !/^\d{6}$/.test(value)) {
-            throw new Error(`Each filled Bale No. for LR No. ${entry.lrNo} must be exactly 6 digits.`);
+          if (value !== "" && !/^\d{1,6}$/.test(value)) {
+            throw new Error(`Each filled Bale No. for LR No. ${entry.lrNo} must be 1 to 6 digits.`);
           }
         }
         const filled = values.filter(Boolean);
@@ -233,15 +253,14 @@ export function ManagerManageScreen() {
   ) => {
     setSheetDrafts((current) => ({
       ...current,
-      [sheetId]: (current[sheetId] ?? []).map((item, position) =>
-        position === index
-          ? {
-              ...item,
-              [field]:
-                field === "lrNo" ? value.replace(/\D/g, "").slice(0, 15) : value.replace(/\D/g, "").slice(0, 3),
-            }
-          : item
-      ),
+      [sheetId]: (current[sheetId] ?? []).map((item, position) => {
+        if (position !== index) return item;
+        if (field === "lrNo") {
+          return { ...item, lrNo: value.replace(/\D/g, "").slice(0, 15) };
+        }
+        const nagNo = value.replace(/\D/g, "").slice(0, 3);
+        return { ...item, nagNo, baleNos: resizeBaleNos(item.baleNos, nagNo) };
+      }),
     }));
   };
 
@@ -411,7 +430,31 @@ export function ManagerManageScreen() {
                         setDraftEntries((current) =>
                           current.map((item, position) =>
                             position === index
-                              ? { ...item, nagNo: value.replace(/\D/g, "").slice(0, 3) }
+                              ? {
+                                  ...item,
+                                  nagNo: value.replace(/\D/g, "").slice(0, 3),
+                                  baleNos: resizeBaleNos(
+                                    item.baleNos,
+                                    value.replace(/\D/g, "").slice(0, 3)
+                                  ),
+                                }
+                              : item
+                          )
+                        )
+                      }
+                    />
+                    <BaleBoxFields
+                      values={draft.baleNos}
+                      onChange={(boxIndex, text) =>
+                        setDraftEntries((current) =>
+                          current.map((item, position) =>
+                            position === index
+                              ? {
+                                  ...item,
+                                  baleNos: item.baleNos.map((value, b) =>
+                                    b === boxIndex ? text.replace(/\D/g, "").slice(0, 6) : value
+                                  ),
+                                }
                               : item
                           )
                         )
@@ -426,7 +469,7 @@ export function ManagerManageScreen() {
                   compact
                   icon={<Plus size={16} color={colors.primaryDark} />}
                   onPress={() =>
-                    setDraftEntries((current) => [...current, { lrNo: "", nagNo: "" }])
+                    setDraftEntries((current) => [...current, { lrNo: "", nagNo: "", baleNos: [] }])
                   }
                 />
 
@@ -544,6 +587,27 @@ export function ManagerManageScreen() {
                                 updateSheetDraft(sheet.id, index, "nagNo", value)
                               }
                             />
+                            <BaleBoxFields
+                              values={draft.baleNos}
+                              onChange={(boxIndex, text) =>
+                                setSheetDrafts((current) => ({
+                                  ...current,
+                                  [sheet.id]: (current[sheet.id] ?? []).map(
+                                    (item, position) =>
+                                      position === index
+                                        ? {
+                                            ...item,
+                                            baleNos: item.baleNos.map((value, box) =>
+                                              box === boxIndex
+                                                ? text.replace(/\D/g, "").slice(0, 6)
+                                                : value
+                                            ),
+                                          }
+                                        : item
+                                  ),
+                                }))
+                              }
+                            />
                           </View>
                         ))}
                         <View style={styles.rowActions}>
@@ -556,7 +620,7 @@ export function ManagerManageScreen() {
                                 ...current,
                                 [sheet.id]: [
                                   ...(current[sheet.id] ?? []),
-                                  { lrNo: "", nagNo: "" },
+                                  { lrNo: "", nagNo: "", baleNos: [] },
                                 ],
                               }))
                             }
@@ -591,7 +655,7 @@ export function ManagerManageScreen() {
                             ...current,
                             [sheet.id]: current[sheet.id]?.length
                               ? current[sheet.id]
-                              : [{ lrNo: "", nagNo: "" }],
+                              : [{ lrNo: "", nagNo: "", baleNos: [] }],
                           }));
                         }}
                       />
@@ -611,6 +675,38 @@ export function ManagerManageScreen() {
         </ScrollView>
       )}
     </SafeAreaView>
+  );
+}
+
+function BaleBoxFields({
+  values,
+  onChange,
+}: {
+  values: string[];
+  onChange: (index: number, value: string) => void;
+}) {
+  if (values.length === 0) return null;
+  return (
+    <View style={styles.baleFieldBlock}>
+      <FieldLabel label="Bale Nos." hint="Up to 6 digits each" />
+      <View style={styles.baleGrid}>
+        {values.map((value, index) => (
+          <View key={`draft-bale-${index}`} style={styles.baleBox}>
+            <Text style={styles.baleIndex}>{index + 1}</Text>
+            <TextInput
+              value={value}
+              onChangeText={(text) => onChange(index, text)}
+              placeholder="000000"
+              placeholderTextColor={colors.faint}
+              keyboardType="number-pad"
+              maxLength={6}
+              selectTextOnFocus
+              style={styles.baleInput}
+            />
+          </View>
+        ))}
+      </View>
+    </View>
   );
 }
 
@@ -832,6 +928,9 @@ const styles = StyleSheet.create({
   entryMeta: {
     fontSize: 11.5,
     color: colors.muted,
+  },
+  baleFieldBlock: {
+    gap: spacing.sm,
   },
   baleGrid: {
     flexDirection: "row",

@@ -245,7 +245,7 @@ for both domains, old vhosts temporarily proxy to AWS during DNS cache expiry.
   sub-tab (`/admin/transport/report` and `/admin/transport/report/pdf`, generated
   with `pdfkit`): Claimed and Unclaimed sections, SL No. / LR No. / Transport Name,
   a blank starting/ending date area for handwriting, and one bordered box per
-  recorded 6-digit Bale No. Mobile has a `Manage` bottom tab showing the
+  recorded 1–6 digit Bale No. Mobile has a `Manage` bottom tab showing the
   `Transport` card directly (shown only when assigned) with sheets only.
 - **Admin credentials check:** an API login smoke test with `ADMIN_USERNAME` /
   `ADMIN_PASSWORD` from `backend/.env` returned 401 while the deployed database

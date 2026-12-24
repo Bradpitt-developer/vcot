@@ -1457,9 +1457,9 @@ export const demoDataSource: DataSource = {
         slNo: index + 1,
         lrNo: entry.lrNo,
         nagNo: entry.nagNo,
-        baleNos: Array(entry.nagNo).fill(""),
-        baleCount: 0,
-        status: "Unclaimed",
+        baleNos: entry.baleNos,
+        baleCount: entry.baleNos.filter(Boolean).length,
+        status: entry.baleNos.filter(Boolean).length === entry.nagNo ? "Claimed" : "Unclaimed",
         createdAt: now,
         updatedAt: now,
       })),
@@ -1498,9 +1498,9 @@ export const demoDataSource: DataSource = {
             400
           );
         }
-        if (rawValues.some((value) => value !== "" && !/^\d{6}$/.test(value))) {
+        if (rawValues.some((value) => value !== "" && !/^\d{1,6}$/.test(value))) {
           throw new DemoError(
-            `Each filled Bale No. for LR No. ${entry.lrNo} must be exactly 6 digits.`,
+            `Each filled Bale No. for LR No. ${entry.lrNo} must be 1 to 6 digits.`,
             400
           );
         }
@@ -1523,16 +1523,22 @@ export const demoDataSource: DataSource = {
       const nextSl =
         sheet.entries.reduce((max, entry) => Math.max(max, entry.slNo), 0) + 1;
       const now = new Date().toISOString();
+      const existingBales = sheet.entries.flatMap((entry) => entry.baleNos.filter(Boolean));
+      const addedBales = additions.flatMap((addition) => addition.baleNos.filter(Boolean));
+      if (new Set([...existingBales, ...addedBales]).size !== existingBales.length + addedBales.length) {
+        throw new DemoError("Bale Nos. must be unique within the sheet.", 400);
+      }
       additions.forEach((addition, index) => {
+        const baleCount = addition.baleNos.filter(Boolean).length;
         sheet.entries.push({
           id: makeId("tentry"),
           sheetId: sheet.id,
           slNo: nextSl + index,
           lrNo: addition.lrNo,
           nagNo: addition.nagNo,
-          baleNos: Array(addition.nagNo).fill(""),
-          baleCount: 0,
-          status: "Unclaimed",
+          baleNos: addition.baleNos,
+          baleCount,
+          status: baleCount === addition.nagNo ? "Claimed" : "Unclaimed",
           createdAt: now,
           updatedAt: now,
         });
@@ -1561,13 +1567,14 @@ function demoTransportNames(db: DemoDatabase): TransportName[] {
 }
 
 function validateDemoTransportEntries(
-  entries: { lrNo: string; nagNo: number }[],
+  entries: { lrNo: string; nagNo: number; baleNos?: string[] }[],
   sheets: TransportSheet[]
-): { lrNo: string; nagNo: number }[] {
+): { lrNo: string; nagNo: number; baleNos: string[] }[] {
   if (!Array.isArray(entries) || entries.length < 1 || entries.length > 50) {
     throw new DemoError("Add between 1 and 50 entries at a time.", 400);
   }
   const usedLrs = new Set(sheets.flatMap((sheet) => sheet.entries.map((entry) => entry.lrNo)));
+  const usedBales = new Set(sheets.flatMap((sheet) => sheet.entries.flatMap((entry) => entry.baleNos.filter(Boolean))));
   const seen = new Set<string>();
   return entries.map((entry) => {
     const lrNo = String(entry.lrNo ?? "").trim();
@@ -1582,6 +1589,19 @@ function validateDemoTransportEntries(
     if (!Number.isInteger(nagNo) || nagNo < 1 || nagNo > 100) {
       throw new DemoError("NAG No. must be a whole number from 1 to 100.", 400);
     }
-    return { lrNo, nagNo };
+    const baleNos = Array.isArray(entry.baleNos) ? [...entry.baleNos] : Array(nagNo).fill("");
+    if (baleNos.length !== nagNo) {
+      throw new DemoError(`Provide exactly ${nagNo} bale box(es) for LR No. ${lrNo}.`, 400);
+    }
+    if (baleNos.some((value) => value !== "" && !/^\d{1,6}$/.test(value))) {
+      throw new DemoError(`Each filled Bale No. for LR No. ${lrNo} must be 1 to 6 digits.`, 400);
+    }
+    for (const value of baleNos.filter(Boolean)) {
+      if (usedBales.has(value)) {
+        throw new DemoError("Bale Nos. must be unique within the sheet.", 400);
+      }
+      usedBales.add(value);
+    }
+    return { lrNo, nagNo, baleNos };
   });
 }

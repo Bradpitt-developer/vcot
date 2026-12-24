@@ -409,7 +409,7 @@ export const liveDataSource: DataSource = {
 
   async createTransportSheet(input: {
     transportNameId: string;
-    entries: { lrNo: string; nagNo: number }[];
+    entries: { lrNo: string; nagNo: number; baleNos?: string[] }[];
   }): Promise<TransportSheet> {
     const result = await request<{ sheet: TransportSheet }>(
       "/manager/transport/sheets",
@@ -422,7 +422,7 @@ export const liveDataSource: DataSource = {
     id: string,
     input: {
       baleNos?: Record<string, string[]>;
-      addEntries?: { lrNo: string; nagNo: number }[];
+      addEntries?: { lrNo: string; nagNo: number; baleNos?: string[] }[];
     }
   ): Promise<TransportSheet> {
     const result = await request<{ sheet: TransportSheet }>(

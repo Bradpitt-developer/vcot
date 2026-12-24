@@ -324,13 +324,13 @@ export type DataSource = {
   transportSheets(): Promise<TransportSheet[]>;
   createTransportSheet(input: {
     transportNameId: string;
-    entries: { lrNo: string; nagNo: number }[];
+    entries: { lrNo: string; nagNo: number; baleNos?: string[] }[];
   }): Promise<TransportSheet>;
   updateTransportSheet(
     id: string,
     input: {
       baleNos?: Record<string, string[]>;
-      addEntries?: { lrNo: string; nagNo: number }[];
+      addEntries?: { lrNo: string; nagNo: number; baleNos?: string[] }[];
     }
   ): Promise<TransportSheet>;
 };

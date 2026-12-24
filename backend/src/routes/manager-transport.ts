@@ -120,7 +120,7 @@ async function hydrateSheets(
   }));
 }
 
-type NewEntryInput = { lrNo: string; nagNo: number };
+type NewEntryInput = { lrNo: string; nagNo: number; baleNos: string[] };
 
 function parseNewEntries(raw: unknown): NewEntryInput[] {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 50) {
@@ -144,7 +144,12 @@ function parseNewEntries(raw: unknown): NewEntryInput[] {
     if (!Number.isInteger(nagNo) || nagNo < 1 || nagNo > 100) {
       throw Object.assign(new Error("NAG No. must be a whole number from 1 to 100."), { status: 400 });
     }
-    return { lrNo, nagNo };
+    const baleNos = validateBaleValues(
+      body.baleNos ?? Array(nagNo).fill(""),
+      nagNo,
+      lrNo,
+    );
+    return { lrNo, nagNo, baleNos };
   });
 }
 
@@ -157,9 +162,9 @@ function validateBaleValues(values: unknown, nagNo: number, lrNo: string): strin
   }
   const normalized = values.map((value) => {
     if (value === null || value === undefined || value === "") return "";
-    if (typeof value !== "string" || !/^\d{6}$/.test(value)) {
+    if (typeof value !== "string" || !/^\d{1,6}$/.test(value)) {
       throw Object.assign(
-        new Error(`Each filled Bale No. for LR No. ${lrNo} must be exactly 6 digits.`),
+        new Error(`Each filled Bale No. for LR No. ${lrNo} must be 1 to 6 digits.`),
         { status: 400 },
       );
     }
@@ -267,12 +272,19 @@ router.post("/sheets", asyncHandler(async (req, res) => {
     );
     sheetId = sheetResult.rows[0].id;
 
+    const allBales = entries.flatMap((entry) => entry.baleNos.filter(Boolean));
+    if (new Set(allBales).size !== allBales.length) {
+      await client.query("ROLLBACK");
+      res.status(400).json({ error: "Bale Nos. must be unique within the sheet." });
+      return;
+    }
+
     for (let index = 0; index < entries.length; index += 1) {
       const entry = entries[index];
       await client.query(
         `INSERT INTO public.transport_entries (sheet_id, sl_no, lr_no, nag_no, bale_nos)
-         VALUES ($1, $2, $3, $4, array_fill('', ARRAY[$4::int])::text[])`,
-        [sheetId, index + 1, entry.lrNo, entry.nagNo],
+         VALUES ($1, $2, $3, $4, $5::text[])`,
+        [sheetId, index + 1, entry.lrNo, entry.nagNo, entry.baleNos],
       );
     }
 
@@ -389,6 +401,9 @@ router.patch("/sheets/:id", asyncHandler(async (req, res) => {
     for (const values of plannedBales.values()) {
       for (const value of values) if (value !== "") allBales.push(value);
     }
+    for (const entry of addEntries) {
+      for (const value of entry.baleNos) if (value !== "") allBales.push(value);
+    }
     if (new Set(allBales).size !== allBales.length) {
       await client.query("ROLLBACK");
       res.status(400).json({ error: "Bale Nos. must be unique within the sheet." });
@@ -415,8 +430,8 @@ router.patch("/sheets/:id", asyncHandler(async (req, res) => {
       for (const entry of addEntries) {
         await client.query(
           `INSERT INTO public.transport_entries (sheet_id, sl_no, lr_no, nag_no, bale_nos)
-           VALUES ($1, $2, $3, $4, array_fill('', ARRAY[$4::int])::text[])`,
-          [req.params.id, nextSl, entry.lrNo, entry.nagNo],
+           VALUES ($1, $2, $3, $4, $5::text[])`,
+          [req.params.id, nextSl, entry.lrNo, entry.nagNo, entry.baleNos],
         );
         nextSl += 1;
         changes.push(`added ${entry.lrNo} (NAG ${entry.nagNo})`);
