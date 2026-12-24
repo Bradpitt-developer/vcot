@@ -107,16 +107,55 @@ SSH access intact).
 | SSH | key `C:\Users\CHAND\.ssh\pagal-deploy`, user `root` |
 | Apps present | `/var/www/Meet-App`, `/var/www/Land-App` — **not** part of this project |
 
-## 3. AI-model server notes (`server.systaio.com`)
+## 3. How the AI agent accesses the servers, and what is actually running
 
-- Owner-designated AI-model host: `server.systaio.com` (`66.116.242.64`), SSH
-  as root with `pango-deploy`.
-- No AI/LLM model service was running there as of the last check. Decide the
-  runtime (Ollama / llama.cpp / Python), model, port, GPU needs, and whether the
-  endpoint is local-only or public. Keep it behind HTTPS and do not expose raw
-  inference ports.
-- Record the systemd unit, working directory, port, model cache path, and
-  health-check URL here once deployed.
+**The "AI model" here is the deployment/AI agent working on this project. It
+connects by SSH with key pairs stored on the Windows workstation
+(`C:\Users\CHAND\.ssh\`). No credentials are hardcoded in the repo, and
+`*.pem` / `.env` are gitignored.**
+
+| Server | SSH command from Windows | User | What the agent does there |
+| --- | --- | --- | --- |
+| AWS `silai-saathi-production` (`16.4.179.210`) | `ssh -i "$env:USERPROFILE\.ssh\pango-server.pem" ubuntu@16.4.179.210` | `ubuntu` (passwordless `sudo`; root SSH disabled) | **Primary production host**: pulls code from GitHub, builds backend + web admin, restarts `silai-saathi-api`, reloads Nginx, renews HTTPS, restores/inspects PostgreSQL. Key was copied from `F:\Employee-Management\pango-server.pem` into `.ssh` with restricted ACLs. |
+| `server.systaio.com` (`66.116.242.64`) | `ssh -i "$env:USERPROFILE\.ssh\pango-deploy" root@server.systaio.com` | `root` | **Legacy host / owner-designated AI-model server**: still hosts unrelated pango/land apps; its Apache vhosts for `api.` and `admin.` now proxy to `https://16.4.179.210/` during DNS cache expiry. Agent takes final DB dumps and can be used later to deploy an AI model. |
+| `129.121.186.158` (`hal-server-887417`) | `ssh -i "$env:USERPROFILE\.ssh\pagal-deploy" root@129.121.186.158` | `root` | Not used for this project (Meet-App / Land-App only). |
+
+### Granting or revoking the agent's SSH access on `server.systaio.com`
+
+The `pango-deploy` public key is authorized in `/root/.ssh/authorized_keys`:
+
+```bash
+# check
+grep pango-deploy /root/.ssh/authorized_keys
+
+# revoke only the agent's key
+sed -i '/pango-deploy/d' /root/.ssh/authorized_keys
+systemctl restart sshd
+```
+
+On AWS, access is controlled by the EC2 key pair `pango-server` and the
+security group (SSH allowed only from the owner's IP).
+
+### What is actually going on right now
+
+1. **Live production is AWS.** `api.vcotstitchindustries.com` and
+   `admin.vcotstitchindustries.com` both resolve to Elastic IP `16.4.179.210`.
+   Nginx terminates HTTPS (Certbot) and serves the API (port 4000) and the
+   static web admin (`/var/www/admin`). PostgreSQL 16 holds the full restored
+   dataset.
+2. **Old server is a transparent bridge, not primary.** Until the 4-hour DNS
+   cache expires globally, any phone/browser still hitting `66.116.242.64` is
+   proxied by Apache to AWS, so all reads/writes land on the AWS database.
+3. **No AI/LLM inference service is running on either server.** The
+   `server.systaio.com` designation is a placeholder for a future AI model;
+   to deploy one, decide the runtime (Ollama / llama.cpp / Python), model,
+   port, GPU needs, and exposure (prefer `127.0.0.1` behind Apache/HTTPS), then
+   record its systemd unit, working directory, port, model cache path and
+   health-check URL here. The Windows workstation only has local experimental
+   Ollama usage (`qwen2.5vl:7b`, `nomic-embed-text`), not deployed anywhere.
+4. **Other access:** GitHub pushes use the `Bradpitt-developer` push URL; EAS
+   builds run via authenticated `eas-cli` (free monthly quota exhausted until
+   2027-01-01). BigRock DNS is managed manually by the owner.
 
 ## 4. DNS and credentials
 
