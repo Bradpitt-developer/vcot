@@ -7,9 +7,13 @@ import type {
   Employee,
   LoginResult,
   Manager,
+  ManagerAssignment,
   Operation,
   ProductionLot,
   SessionUser,
+  TransportName,
+  TransportReportRow,
+  TransportSheet,
   WorkEntry,
 } from "../types";
 import { getSessionToken } from "./session";
@@ -33,7 +37,61 @@ type DemoDatabase = {
   operations: Operation[];
   entries: WorkEntry[];
   productionLots?: DemoProductionLot[];
+  assignments?: ManagerAssignment[];
+  transportNames?: TransportName[];
+  transportSheets?: TransportSheet[];
 };
+
+const DEFAULT_TRANSPORT_NAMES = ["VRL Logistics", "Delhivery", "Safe Express"];
+
+function demoAssignments(db: DemoDatabase): ManagerAssignment[] {
+  if (Array.isArray(db.assignments)) return db.assignments;
+  const now = new Date().toISOString();
+  return db.users
+    .filter((user) => user.role === "manager" && user.department)
+    .flatMap((user) => [
+      ...db.operations
+        .filter((operation) => operation.isActive && operation.department === user.department)
+        .map((operation): ManagerAssignment => ({
+          id: `demo_assign_${user.id}_${operation.id}`,
+          managerId: user.id,
+          managerName: user.name,
+          managerUsername: user.username,
+          department: user.department as Department,
+          workStep: operation.name,
+          lotNo: null,
+          createdAt: now,
+          updatedAt: now,
+        })),
+      {
+        id: `demo_assign_${user.id}_transport`,
+        managerId: user.id,
+        managerName: user.name,
+        managerUsername: user.username,
+        department: user.department as Department,
+        workStep: "Transport",
+        lotNo: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+}
+
+function allowsDemoStepAndLot(
+  db: DemoDatabase,
+  managerId: string,
+  step: string,
+  lotNo?: string | null
+): boolean {
+  const normalizedStep = step.trim().toLowerCase();
+  const normalizedLot = lotNo?.trim().toLowerCase() ?? null;
+  return demoAssignments(db).some((assignment) => {
+    if (assignment.managerId !== managerId) return false;
+    if (assignment.workStep.trim().toLowerCase() !== normalizedStep) return false;
+    if (assignment.lotNo === null) return true;
+    return normalizedLot !== null && assignment.lotNo.trim().toLowerCase() === normalizedLot;
+  });
+}
 
 const STORAGE_KEY = "@silai-saathi/demo-db-v1";
 const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/;
@@ -686,6 +744,9 @@ export const demoDataSource: DataSource = {
         todayEntries: today.length,
         todayPieces: today.reduce((sum, entry) => sum + entry.quantity, 0),
       },
+      assignments: demoAssignments(db).filter(
+        (assignment) => assignment.managerId === manager.id
+      ),
     };
   },
 
@@ -729,6 +790,12 @@ export const demoDataSource: DataSource = {
     }
 
     const lotNo = validateLotNo(input.lotNo);
+    if (!allowsDemoStepAndLot(db, manager.id, "Cutting", lotNo)) {
+      throw new DemoError(
+        "Your admin has not assigned Cutting for this lot number to you.",
+        403
+      );
+    }
     const duplicate = productionLots(db).some(
       (lot) =>
         lot.status === "active" &&
@@ -850,6 +917,13 @@ export const demoDataSource: DataSource = {
       );
     }
 
+    if (!allowsDemoStepAndLot(db, manager.id, operation.name, lot.lotNo)) {
+      throw new DemoError(
+        "Your admin has not assigned this work step and lot number to you.",
+        403
+      );
+    }
+
     const state = guidedWorkflowState(lot.completedOperations);
     if (
       !state.availableOperations.some(
@@ -929,6 +1003,14 @@ export const demoDataSource: DataSource = {
       );
     }
 
+    const lotNo = validateLotNo(input.lotNo);
+    if (!allowsDemoStepAndLot(db, manager.id, operation.name, lotNo)) {
+      throw new DemoError(
+        "Your admin has not assigned this work step and lot number to you.",
+        403
+      );
+    }
+
     const entry: WorkEntry = {
       id: makeId("entry"),
       employeeId: employee.id,
@@ -937,7 +1019,7 @@ export const demoDataSource: DataSource = {
       managerName: manager.name,
       operationId: operation.id,
       operationName: operation.name,
-      lotNo: validateLotNo(input.lotNo),
+      lotNo,
       quantity: validateQuantity(input.quantity),
       department: manager.department as Department,
       createdAt: new Date().toISOString(),
@@ -1327,4 +1409,208 @@ export const demoDataSource: DataSource = {
       hasMore: offset + limit < list.length,
     };
   },
+
+  async transportNames(): Promise<TransportName[]> {
+    const db = await getDatabase();
+    requireManager(db);
+    return demoTransportNames(db);
+  },
+
+  async transportSheets(): Promise<TransportSheet[]> {
+    const db = await getDatabase();
+    const manager = requireManager(db);
+    return (db.transportSheets ?? [])
+      .filter((sheet) => sheet.managerId === manager.id)
+      .sort((a, b) => b.serialId - a.serialId);
+  },
+
+  async createTransportSheet(input) {
+    const db = await getDatabase();
+    const manager = requireManager(db);
+    if (!allowsDemoStepAndLot(db, manager.id, "Transport")) {
+      throw new DemoError(
+        "Transport is not enabled for your account. Ask your admin to assign it.",
+        403
+      );
+    }
+    const name = demoTransportNames(db).find(
+      (candidate) => candidate.id === input.transportNameId && candidate.isActive
+    );
+    if (!name) throw new DemoError("Select an active transport name.", 400);
+
+    const entries = validateDemoTransportEntries(input.entries, db.transportSheets ?? []);
+    const sheets = db.transportSheets ?? [];
+    const serialId = sheets.reduce((max, sheet) => Math.max(max, sheet.serialId), 0) + 1;
+    const now = new Date().toISOString();
+    const sheet: TransportSheet = {
+      id: makeId("tsheet"),
+      serialId,
+      sheetDate: dateKeyInTimeZone(new Date()),
+      department: manager.department as Department,
+      managerId: manager.id,
+      managerName: manager.name,
+      transportNameId: name.id,
+      transportName: name.name,
+      entries: entries.map((entry, index) => ({
+        id: makeId("tentry"),
+        sheetId: "",
+        slNo: index + 1,
+        lrNo: entry.lrNo,
+        nagNo: entry.nagNo,
+        baleNos: Array(entry.nagNo).fill(""),
+        baleCount: 0,
+        status: "Unclaimed",
+        createdAt: now,
+        updatedAt: now,
+      })),
+      createdAt: now,
+      updatedAt: now,
+    };
+    sheet.entries = sheet.entries.map((entry) => ({ ...entry, sheetId: sheet.id }));
+    db.transportSheets = [sheet, ...sheets];
+    await persist(db);
+    return sheet;
+  },
+
+  async updateTransportSheet(id, input) {
+    const db = await getDatabase();
+    const manager = requireManager(db);
+    if (!allowsDemoStepAndLot(db, manager.id, "Transport")) {
+      throw new DemoError(
+        "Transport is not enabled for your account. Ask your admin to assign it.",
+        403
+      );
+    }
+    const sheet = (db.transportSheets ?? []).find(
+      (candidate) => candidate.id === id && candidate.managerId === manager.id
+    );
+    if (!sheet) throw new DemoError("Transport sheet not found.", 404);
+
+    if (input.baleNos) {
+      for (const [entryId, rawValues] of Object.entries(input.baleNos)) {
+        const entry = sheet.entries.find((candidate) => candidate.id === entryId);
+        if (!entry) {
+          throw new DemoError("A bale update refers to an entry not on this sheet.", 400);
+        }
+        if (!Array.isArray(rawValues) || rawValues.length !== entry.nagNo) {
+          throw new DemoError(
+            `Provide exactly ${entry.nagNo} bale box(es) for LR No. ${entry.lrNo}.`,
+            400
+          );
+        }
+        if (rawValues.some((value) => value !== "" && !/^\d{4}$/.test(value))) {
+          throw new DemoError(
+            `Each filled Bale No. for LR No. ${entry.lrNo} must be exactly 4 digits.`,
+            400
+          );
+        }
+        entry.baleNos = rawValues;
+        entry.baleCount = rawValues.filter((value) => value !== "").length;
+        entry.status = entry.baleCount === entry.nagNo ? "Claimed" : "Unclaimed";
+        entry.updatedAt = new Date().toISOString();
+      }
+      const allBales = sheet.entries.flatMap((entry) => entry.baleNos.filter(Boolean));
+      if (new Set(allBales).size !== allBales.length) {
+        throw new DemoError("Bale Nos. must be unique within the sheet.", 400);
+      }
+    }
+
+    if (input.addEntries && input.addEntries.length > 0) {
+      const additions = validateDemoTransportEntries(
+        input.addEntries,
+        db.transportSheets ?? []
+      );
+      const nextSl =
+        sheet.entries.reduce((max, entry) => Math.max(max, entry.slNo), 0) + 1;
+      const now = new Date().toISOString();
+      additions.forEach((addition, index) => {
+        sheet.entries.push({
+          id: makeId("tentry"),
+          sheetId: sheet.id,
+          slNo: nextSl + index,
+          lrNo: addition.lrNo,
+          nagNo: addition.nagNo,
+          baleNos: Array(addition.nagNo).fill(""),
+          baleCount: 0,
+          status: "Unclaimed",
+          createdAt: now,
+          updatedAt: now,
+        });
+      });
+    }
+    sheet.updatedAt = new Date().toISOString();
+    await persist(db);
+    return sheet;
+  },
+
+  async transportReport(date): Promise<{
+    date: string;
+    claimed: TransportReportRow[];
+    unclaimed: TransportReportRow[];
+  }> {
+    const db = await getDatabase();
+    requireManager(db);
+    const claimed: TransportReportRow[] = [];
+    const unclaimed: TransportReportRow[] = [];
+    for (const sheet of db.transportSheets ?? []) {
+      if (sheet.sheetDate !== date) continue;
+      for (const entry of sheet.entries) {
+        const row: TransportReportRow = {
+          slNo: entry.slNo,
+          lrNo: entry.lrNo,
+          transportName: sheet.transportName,
+          sheetSerialId: sheet.serialId,
+          managerName: sheet.managerName,
+          department: sheet.department,
+        };
+        if (entry.status === "Claimed") claimed.push(row);
+        else unclaimed.push(row);
+      }
+    }
+    const bySerial = (a: TransportReportRow, b: TransportReportRow) =>
+      a.sheetSerialId - b.sheetSerialId || a.slNo - b.slNo;
+    return { date, claimed: claimed.sort(bySerial), unclaimed: unclaimed.sort(bySerial) };
+  },
 };
+
+function demoTransportNames(db: DemoDatabase): TransportName[] {
+  if (!Array.isArray(db.transportNames)) {
+    const now = new Date().toISOString();
+    db.transportNames = DEFAULT_TRANSPORT_NAMES.map((name, index) => ({
+      id: `demo_transport_${index + 1}`,
+      name,
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+    }));
+  }
+  return [...db.transportNames]
+    .filter((name) => name.isActive)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function validateDemoTransportEntries(
+  entries: { lrNo: string; nagNo: number }[],
+  sheets: TransportSheet[]
+): { lrNo: string; nagNo: number }[] {
+  if (!Array.isArray(entries) || entries.length < 1 || entries.length > 50) {
+    throw new DemoError("Add between 1 and 50 entries at a time.", 400);
+  }
+  const usedLrs = new Set(sheets.flatMap((sheet) => sheet.entries.map((entry) => entry.lrNo)));
+  const seen = new Set<string>();
+  return entries.map((entry) => {
+    const lrNo = String(entry.lrNo ?? "").trim();
+    if (!/^\d{15}$/.test(lrNo)) {
+      throw new DemoError("LR No. must be exactly 15 digits.", 400);
+    }
+    if (seen.has(lrNo) || usedLrs.has(lrNo)) {
+      throw new DemoError(`LR No. ${lrNo} is already used on another sheet.`, 409);
+    }
+    seen.add(lrNo);
+    const nagNo = Number(entry.nagNo);
+    if (!Number.isInteger(nagNo) || nagNo < 1 || nagNo > 100) {
+      throw new DemoError("NAG No. must be a whole number from 1 to 100.", 400);
+    }
+    return { lrNo, nagNo };
+  });
+}

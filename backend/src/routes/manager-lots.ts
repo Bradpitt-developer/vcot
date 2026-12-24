@@ -3,12 +3,18 @@ import express, { type Request, type Response } from "express";
 import { pool } from "../db";
 import {
   authenticate,
+  getAuthenticatedUser,
   requireRole,
 } from "../middleware/auth";
 import type {
   ProductionLotRow,
 } from "../types";
+import { activitySummary, recordActivity } from "../utils/activity";
 import { asyncHandler } from "../utils/http";
+import {
+  allowsStepAndLot,
+  loadManagerAssignments,
+} from "../utils/manager-assignments";
 import { managerScope } from "../utils/manager-scope";
 import {
   guidedWorkflowState,
@@ -185,6 +191,13 @@ router.post(
       });
     }
 
+    const assignments = await loadManagerAssignments(pool, scope.id);
+    if (!allowsStepAndLot(assignments, "Cutting", lotNumber)) {
+      return res.status(403).json({
+        error: "Your admin has not assigned Cutting for this lot number to you.",
+      });
+    }
+
     const cuttingResult = await pool.query<{ id: string }>(
       `SELECT id
        FROM operations
@@ -204,10 +217,11 @@ router.post(
 
     const employeeResult = await pool.query<{
       id: string;
+      name: string;
       department: string;
       is_active: boolean;
     }>(
-      `SELECT id, department, is_active
+      `SELECT id, name, department, is_active
        FROM employees
        WHERE id = $1`,
       [employeeId],
@@ -286,6 +300,25 @@ router.post(
           lot.id,
         ],
       );
+
+      await recordActivity(client, {
+        actor: getAuthenticatedUser(req),
+        action: "create",
+        area: "Production lots",
+        entityType: "production lot",
+        department: scope.department,
+        lotNo: lotNumber,
+        newValue: activitySummary({
+          "lot no.": lotNumber,
+          "work step": "Cutting",
+          employee: employee.name,
+          pcs: quantity,
+          meter,
+          area,
+          width,
+          panel,
+        }),
+      });
 
       await client.query("COMMIT");
       return res.status(201).json({ lot: toProductionLot(lot, ["Cutting"]) });
@@ -391,6 +424,14 @@ router.post(
         });
       }
 
+      const assignments = await loadManagerAssignments(client, scope.id);
+      if (!allowsStepAndLot(assignments, guidedName, lot.lot_number)) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({
+          error: "Your admin has not assigned this work step and lot number to you.",
+        });
+      }
+
       const stepsResult = await client.query<{ operation_name: string }>(
         `SELECT DISTINCT o.name AS operation_name
          FROM work_entries w
@@ -420,10 +461,11 @@ router.post(
 
       const employeeResult = await client.query<{
         id: string;
+        name: string;
         department: string;
         is_active: boolean;
       }>(
-        `SELECT id, department, is_active
+        `SELECT id, name, department, is_active
          FROM employees
          WHERE id = $1`,
         [employeeId],
@@ -491,6 +533,26 @@ router.post(
         );
         updatedLot = touched.rows[0] ?? updatedLot;
       }
+
+      await recordActivity(client, {
+        actor: getAuthenticatedUser(req),
+        action: "edit",
+        area: "Production lots",
+        entityType: "guided step",
+        department: scope.department,
+        lotNo: lot.lot_number,
+        oldValue: activitySummary({
+          "completed steps": completed.join(", ") || "(none)",
+          status: lot.status,
+        }),
+        newValue: activitySummary({
+          "completed steps": newCompleted.join(", "),
+          "work step": operation.name,
+          employee: employee.name,
+          pcs: lot.quantity,
+          status: updatedLot.status,
+        }),
+      });
 
       await client.query("COMMIT");
       return res.status(201).json({ lot: toProductionLot(updatedLot, newCompleted) });

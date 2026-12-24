@@ -23,6 +23,9 @@ import type {
   ProductionLot,
   CreateProductionLotInput,
   SessionUser,
+  TransportName,
+  TransportReportRow,
+  TransportSheet,
   WorkEntry,
 } from "../types";
 import { getSessionToken } from "./session";
@@ -389,5 +392,56 @@ export const liveDataSource: DataSource = {
     return request<PagedResult<{ entries: WorkEntry[] }>>(
       `/admin/entries?${query.toString()}`
     );
+  },
+
+  async transportNames(): Promise<TransportName[]> {
+    const result = await request<{ names: TransportName[] }>(
+      "/manager/transport/names"
+    );
+    return result.names;
+  },
+
+  async transportSheets(): Promise<TransportSheet[]> {
+    const result = await request<{ sheets: TransportSheet[] }>(
+      "/manager/transport/sheets"
+    );
+    return result.sheets;
+  },
+
+  async createTransportSheet(input: {
+    transportNameId: string;
+    entries: { lrNo: string; nagNo: number }[];
+  }): Promise<TransportSheet> {
+    const result = await request<{ sheet: TransportSheet }>(
+      "/manager/transport/sheets",
+      { method: "POST", body: input }
+    );
+    return result.sheet;
+  },
+
+  async updateTransportSheet(
+    id: string,
+    input: {
+      baleNos?: Record<string, string[]>;
+      addEntries?: { lrNo: string; nagNo: number }[];
+    }
+  ): Promise<TransportSheet> {
+    const result = await request<{ sheet: TransportSheet }>(
+      `/manager/transport/sheets/${encodeURIComponent(id)}`,
+      { method: "PATCH", body: input }
+    );
+    return result.sheet;
+  },
+
+  async transportReport(date: string): Promise<{
+    date: string;
+    claimed: TransportReportRow[];
+    unclaimed: TransportReportRow[];
+  }> {
+    return request<{
+      date: string;
+      claimed: TransportReportRow[];
+      unclaimed: TransportReportRow[];
+    }>(`/manager/transport/report?date=${encodeURIComponent(date)}`);
   },
 };

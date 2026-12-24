@@ -15,6 +15,7 @@ import type {
   TodaySummaryRow,
   WorkEntryRow,
 } from "../types";
+import { activitySummary, recordActivity } from "../utils/activity";
 import { asyncHandler } from "../utils/http";
 import { ENTRY_SELECT, TODAY_FILTER } from "../utils/queries";
 import {
@@ -267,6 +268,13 @@ router.post(
          RETURNING id, name, username, role, department, is_active, last_login_at, created_at`,
         [name.value, username.value, passwordHash],
       );
+      await recordActivity(pool, {
+        actor: getAuthenticatedUser(req),
+        action: "create",
+        area: "Manage admins",
+        entityType: "admin account",
+        newValue: activitySummary({ name: name.value, "login ID": username.value }),
+      });
       return res.status(201).json({ admin: toUser(rows[0]) });
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -288,8 +296,8 @@ router.delete(
       return res.status(400).json({ error: "Invalid admin ID." });
     }
 
-    const existing = await pool.query<Pick<StaffUserRow, "id" | "name">>(
-      "SELECT id, name FROM staff_users WHERE id = $1 AND role = 'admin'",
+    const existing = await pool.query<Pick<StaffUserRow, "id" | "name" | "username">>(
+      "SELECT id, name, username FROM staff_users WHERE id = $1 AND role = 'admin'",
       [id],
     );
     if (!existing.rows[0]) {
@@ -316,6 +324,16 @@ router.delete(
       "DELETE FROM staff_users WHERE id = $1 AND role = 'admin'",
       [id],
     );
+    await recordActivity(pool, {
+      actor: authenticated,
+      action: "delete",
+      area: "Manage admins",
+      entityType: "admin account",
+      oldValue: activitySummary({
+        name: existing.rows[0].name,
+        "login ID": existing.rows[0].username,
+      }),
+    });
     return res.status(204).end();
   }),
 );
@@ -376,6 +394,18 @@ router.post(
          RETURNING id, name, username, role, department, is_active, last_login_at, created_at`,
         [name.value, username.value, passwordHash, department.value],
       );
+      await recordActivity(pool, {
+        actor: getAuthenticatedUser(req),
+        action: "create",
+        area: "People",
+        entityType: "manager",
+        department: department.value,
+        newValue: activitySummary({
+          name: name.value,
+          "login ID": username.value,
+          section: department.value,
+        }),
+      });
       return res.status(201).json({ manager: toUser(rows[0]) });
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -439,6 +469,16 @@ router.patch(
       return res.status(400).json({ error: "No valid changes supplied." });
     }
 
+    const previousResult = await pool.query<StaffUserRow>(
+      `SELECT id, name, username, role, department, is_active, last_login_at, created_at
+       FROM staff_users WHERE id = $1 AND role = 'manager'`,
+      [id],
+    );
+    const previous = previousResult.rows[0];
+    if (!previous) {
+      return res.status(404).json({ error: "Manager not found." });
+    }
+
     sets.push("updated_at = NOW()");
     values.push(id);
 
@@ -453,7 +493,38 @@ router.patch(
     if (!rows[0]) {
       return res.status(404).json({ error: "Manager not found." });
     }
-    return res.json({ manager: toUser(rows[0]) });
+    const after = toUser(rows[0]);
+    if (!after) {
+      return res.status(404).json({ error: "Manager not found." });
+    }
+    const oldParts: Record<string, string | null> = {};
+    const newParts: Record<string, string | null> = {};
+    if (after.name !== previous.name) {
+      oldParts.name = previous.name;
+      newParts.name = after.name;
+    }
+    if (after.department !== previous.department) {
+      oldParts.section = previous.department;
+      newParts.section = after.department;
+    }
+    if (after.isActive !== previous.is_active) {
+      oldParts.status = previous.is_active ? "Active" : "Inactive";
+      newParts.status = after.isActive ? "Active" : "Inactive";
+    }
+    if (body.password !== undefined) {
+      oldParts.password = "(previous)";
+      newParts.password = "(changed)";
+    }
+    await recordActivity(pool, {
+      actor: getAuthenticatedUser(req),
+      action: "edit",
+      area: "People",
+      entityType: "manager",
+      department: after.department ?? previous.department,
+      oldValue: Object.keys(oldParts).length ? activitySummary(oldParts) : null,
+      newValue: Object.keys(newParts).length ? activitySummary(newParts) : null,
+    });
+    return res.json({ manager: after });
   }),
 );
 
@@ -465,8 +536,8 @@ router.delete(
       return res.status(400).json({ error: "Invalid manager ID." });
     }
 
-    const existing = await pool.query<Pick<StaffUserRow, "id" | "name">>(
-      `SELECT id, name
+    const existing = await pool.query<Pick<StaffUserRow, "id" | "name" | "username" | "department">>(
+      `SELECT id, name, username, department
        FROM staff_users
        WHERE id = $1 AND role = 'manager'`,
       [id],
@@ -490,6 +561,18 @@ router.delete(
         "DELETE FROM staff_users WHERE id = $1 AND role = 'manager'",
         [id],
       );
+      await recordActivity(pool, {
+        actor: getAuthenticatedUser(req),
+        action: "delete",
+        area: "People",
+        entityType: "manager",
+        department: existing.rows[0].department,
+        oldValue: activitySummary({
+          name: existing.rows[0].name,
+          "login ID": existing.rows[0].username,
+          section: existing.rows[0].department,
+        }),
+      });
       return res.status(204).end();
     } catch (error) {
       if (isForeignKeyViolation(error)) {
@@ -591,6 +674,18 @@ router.post(
         employee.id,
         operationIds.value,
       );
+      await recordActivity(client, {
+        actor: getAuthenticatedUser(req),
+        action: "create",
+        area: "People",
+        entityType: "employee",
+        department: employee.department,
+        newValue: activitySummary({
+          name: employee.name,
+          section: employee.department,
+          "assigned operations": operationIds.value.length,
+        }),
+      });
       await client.query("COMMIT");
 
       const operationMap = await loadEmployeeOperations(pool, [employee.id]);
@@ -727,12 +822,54 @@ router.patch(
         updated = rows[0];
       }
 
+      const oldParts: Record<string, string | null> = {};
+      const newParts: Record<string, string | null> = {};
+      if (updated.name !== existing.name) {
+        oldParts.name = existing.name;
+        newParts.name = updated.name;
+      }
+      if (updated.department !== existing.department) {
+        oldParts.section = existing.department;
+        newParts.section = updated.department;
+      }
+      if (updated.is_active !== existing.is_active) {
+        oldParts.status = existing.is_active ? "Active" : "Inactive";
+        newParts.status = updated.is_active ? "Active" : "Inactive";
+      }
+
+      const beforeOps = shouldValidateOperations
+        ? await loadEmployeeOperations(client, [existing.id])
+        : new Map<string, { name: string }[]>();
+      const beforeNames = (beforeOps.get(existing.id) ?? [])
+        .map((operation) => operation.name)
+        .join(", ");
+
       if (shouldValidateOperations) {
         await replaceEmployeeOperations(
           client,
           updated.id,
           operationIdsResult.value,
         );
+        const afterOpsMap = await loadEmployeeOperations(client, [updated.id]);
+        const afterNames = (afterOpsMap.get(updated.id) ?? [])
+          .map((operation) => operation.name)
+          .join(", ");
+        if (afterNames !== beforeNames) {
+          oldParts["assigned operations"] = beforeNames || "(none)";
+          newParts["assigned operations"] = afterNames || "(none)";
+        }
+      }
+
+      if (Object.keys(oldParts).length > 0) {
+        await recordActivity(client, {
+          actor: getAuthenticatedUser(req),
+          action: "edit",
+          area: "People",
+          entityType: "employee",
+          department: updated.department,
+          oldValue: activitySummary(oldParts),
+          newValue: activitySummary(newParts),
+        });
       }
 
       await client.query("COMMIT");
@@ -757,8 +894,8 @@ router.delete(
       return res.status(400).json({ error: "Invalid employee ID." });
     }
 
-    const existing = await pool.query<Pick<EmployeeRow, "id" | "name">>(
-      `SELECT id, name
+    const existing = await pool.query<Pick<EmployeeRow, "id" | "name" | "department">>(
+      `SELECT id, name, department
        FROM employees
        WHERE id = $1`,
       [id],
@@ -779,6 +916,17 @@ router.delete(
 
     try {
       await pool.query("DELETE FROM employees WHERE id = $1", [id]);
+      await recordActivity(pool, {
+        actor: getAuthenticatedUser(req),
+        action: "delete",
+        area: "People",
+        entityType: "employee",
+        department: existing.rows[0].department,
+        oldValue: activitySummary({
+          name: existing.rows[0].name,
+          section: existing.rows[0].department,
+        }),
+      });
       return res.status(204).end();
     } catch (error) {
       if (isForeignKeyViolation(error)) {
@@ -833,6 +981,14 @@ router.post(
          RETURNING id, name, department, is_active, created_at`,
         [name.value, department.value],
       );
+      await recordActivity(pool, {
+        actor: getAuthenticatedUser(req),
+        action: "create",
+        area: "People",
+        entityType: "work step",
+        department: department.value,
+        newValue: activitySummary({ name: name.value, section: department.value }),
+      });
       return res.status(201).json({ operation: toOperation(rows[0]) });
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -887,6 +1043,15 @@ router.patch(
       return res.status(400).json({ error: "No valid changes supplied." });
     }
 
+    const previousResult = await pool.query<OperationRow>(
+      `SELECT id, name, department, is_active, created_at FROM operations WHERE id = $1`,
+      [id],
+    );
+    const previous = previousResult.rows[0];
+    if (!previous) {
+      return res.status(404).json({ error: "Operation not found." });
+    }
+
     sets.push("updated_at = NOW()");
     values.push(id);
 
@@ -902,7 +1067,31 @@ router.patch(
       if (!rows[0]) {
         return res.status(404).json({ error: "Operation not found." });
       }
-      return res.json({ operation: toOperation(rows[0]) });
+      const after = toOperation(rows[0]);
+      const oldParts: Record<string, string | null> = {};
+      const newParts: Record<string, string | null> = {};
+      if (after.name !== previous.name) {
+        oldParts.name = previous.name;
+        newParts.name = after.name;
+      }
+      if (after.department !== previous.department) {
+        oldParts.section = previous.department;
+        newParts.section = after.department;
+      }
+      if (after.isActive !== previous.is_active) {
+        oldParts.status = previous.is_active ? "Active" : "Inactive";
+        newParts.status = after.isActive ? "Active" : "Inactive";
+      }
+      await recordActivity(pool, {
+        actor: getAuthenticatedUser(req),
+        action: "edit",
+        area: "People",
+        entityType: "work step",
+        department: after.department,
+        oldValue: Object.keys(oldParts).length ? activitySummary(oldParts) : null,
+        newValue: Object.keys(newParts).length ? activitySummary(newParts) : null,
+      });
+      return res.json({ operation: after });
     } catch (error) {
       if (isUniqueViolation(error)) {
         return res.status(409).json({
@@ -1081,9 +1270,9 @@ router.patch(
       await client.query("BEGIN");
 
       const existing = await client.query<
-        Pick<AdminProductionLotRow, "id" | "lot_number" | "department" | "status">
+        Pick<AdminProductionLotRow, "id" | "lot_number" | "department" | "status" | "quantity">
       >(
-        "SELECT id, lot_number, department, status FROM production_lots WHERE id = $1 FOR UPDATE",
+        "SELECT id, lot_number, department, status, quantity FROM production_lots WHERE id = $1 FOR UPDATE",
         [lotId],
       );
 
@@ -1182,6 +1371,26 @@ router.patch(
         [lotId],
       );
 
+      const beforeLot = existing.rows[0];
+      await recordActivity(client, {
+        actor: getAuthenticatedUser(req),
+        action: "edit",
+        area: "Manage lots",
+        entityType: "production lot",
+        department: row.department,
+        lotNo: row.lot_number,
+        oldValue: activitySummary({
+          "lot no.": beforeLot.lot_number,
+          quantity: beforeLot.quantity,
+          status: beforeLot.status,
+        }),
+        newValue: activitySummary({
+          "lot no.": row.lot_number,
+          quantity: row.quantity,
+          status: row.status,
+        }),
+      });
+
       await client.query("COMMIT");
       return res.json({
         lot: toAdminProductionLot(
@@ -1212,9 +1421,9 @@ router.delete(
       await client.query("BEGIN");
 
       const existing = await client.query<
-        Pick<AdminProductionLotRow, "id" | "lot_number" | "status">
+        Pick<AdminProductionLotRow, "id" | "lot_number" | "status" | "department" | "quantity">
       >(
-        "SELECT id, lot_number, status FROM production_lots WHERE id = $1 FOR UPDATE",
+        "SELECT id, lot_number, status, department, quantity FROM production_lots WHERE id = $1 FOR UPDATE",
         [lotId],
       );
 
@@ -1231,11 +1440,28 @@ router.delete(
         });
       }
 
+      const entryCount = await client.query<CountRow>(
+        "SELECT count(*)::int AS count FROM work_entries WHERE production_lot_id = $1",
+        [lotId],
+      );
       await client.query(
         "DELETE FROM work_entries WHERE production_lot_id = $1",
         [lotId],
       );
       await client.query("DELETE FROM production_lots WHERE id = $1", [lotId]);
+      await recordActivity(client, {
+        actor: getAuthenticatedUser(req),
+        action: "delete",
+        area: "Manage lots",
+        entityType: "production lot",
+        department: lot.department,
+        lotNo: lot.lot_number,
+        oldValue: activitySummary({
+          "lot no.": lot.lot_number,
+          quantity: lot.quantity,
+          "saved entries": entryCount.rows[0]?.count ?? 0,
+        }),
+      });
       await client.query("COMMIT");
 
       return res.json({ deletedLotNumber: lot.lot_number });

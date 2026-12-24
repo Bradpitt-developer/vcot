@@ -11,6 +11,7 @@ export type AuthStackParamList = {
 
 export type ManagerTabParamList = {
   Entry: undefined;
+  Transport: undefined;
   History: undefined;
   Account: undefined;
 };

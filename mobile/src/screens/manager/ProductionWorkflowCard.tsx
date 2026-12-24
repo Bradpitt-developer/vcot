@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   ClipboardPenLine,
   Lock,
+  ShieldAlert,
   UserRound,
 } from "lucide-react-native";
 
@@ -71,11 +72,34 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
     [activeLot, home.operations, operationMap]
   );
 
-  const operationOptions: SelectOption[] = availableOperations.map((operation) => ({
-    value: operation.id,
-    label: operation.name,
-    hint: "Next step",
-  }));
+  const assignments = home.assignments ?? [];
+
+  const allowsStep = (step: string, lotNo: string | null): boolean => {
+    const wantedStep = step.trim().toLowerCase();
+    const wantedLot = lotNo?.trim().toLowerCase() ?? null;
+    return assignments.some((assignment) => {
+      if (assignment.workStep.trim().toLowerCase() !== wantedStep) return false;
+      if (assignment.lotNo === null) return true;
+      return wantedLot !== null && assignment.lotNo.trim().toLowerCase() === wantedLot;
+    });
+  };
+
+  const allowedStepNames = useMemo(() => {
+    const lotKey = activeLot?.lotNo.trim().toLowerCase() ?? null;
+    return new Set(
+      assignments
+        .filter((assignment) => assignment.lotNo === null || (lotKey !== null && assignment.lotNo.trim().toLowerCase() === lotKey))
+        .map((assignment) => assignment.workStep.trim().toLowerCase())
+    );
+  }, [assignments, activeLot?.lotNo]);
+
+  const operationOptions: SelectOption[] = availableOperations
+    .filter((operation) => allowedStepNames.has(operation.name.trim().toLowerCase()))
+    .map((operation) => ({
+      value: operation.id,
+      label: operation.name,
+      hint: "Next step",
+    }));
 
   const cuttingOperation = home.operations.find(
     (operation) => operation.name.toLowerCase() === "cutting"
@@ -287,6 +311,15 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
         </View>
       </View>
 
+      {assignments.length === 0 ? (
+        <View style={styles.accessNotice}>
+          <ShieldAlert size={15} color={colors.warning} strokeWidth={2.2} />
+          <Text style={styles.accessNoticeText}>
+            No work steps or lots are assigned to you yet. Ask your admin to assign them.
+          </Text>
+        </View>
+      ) : null}
+
       <TextField
         label="Lot number"
         required
@@ -332,17 +365,26 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
           <View style={styles.progressList}>
             {REQUIRED_OPERATIONS.map((operation) => {
               const done = completed.has(operation);
+              const allowed = allowedStepNames.has(operation.toLowerCase());
               return (
-                <View key={operation} style={styles.progressStep}>
-                  <CheckCircle2
-                    size={14}
-                    color={done ? colors.success : colors.faint}
-                    strokeWidth={2.2}
-                  />
+                <View
+                  key={operation}
+                  style={[styles.progressStep, !allowed && styles.progressStepLocked]}
+                >
+                  {allowed ? (
+                    <CheckCircle2
+                      size={14}
+                      color={done ? colors.success : colors.faint}
+                      strokeWidth={2.2}
+                    />
+                  ) : (
+                    <Lock size={13} color={colors.disabled} strokeWidth={2.2} />
+                  )}
                   <Text
                     style={[
                       styles.progressStepText,
                       done && styles.progressStepDone,
+                      !allowed && styles.progressStepTextLocked,
                     ]}
                   >
                     {operation}
@@ -361,7 +403,7 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
               setOperationId(value);
               setLotError(null);
             }}
-            emptyText="No next operation available."
+            emptyText="The next step is not assigned to you for this lot."
             icon={<ClipboardPenLine size={17} color={colors.muted} strokeWidth={2} />}
           />
 
@@ -479,6 +521,15 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
             <QuantityStepper value={quantity} onChange={setQuantity} />
           </View>
 
+          {!allowsStep("Cutting", shownLotNo || null) ? (
+            <View style={styles.accessNotice}>
+              <Lock size={14} color={colors.warning} strokeWidth={2.2} />
+              <Text style={styles.accessNoticeText}>
+                Cutting is not assigned to you for lot {shownLotNo}.
+              </Text>
+            </View>
+          ) : null}
+
           <PrimaryButton
             label="Start Cutting"
             onPress={handleCreateLot}
@@ -486,6 +537,7 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
             disabled={
               !employeeId ||
               !lotNo.trim() ||
+              !allowsStep("Cutting", shownLotNo || null) ||
               quantity < 1 ||
               quantity > 1_000_000
             }
@@ -628,6 +680,27 @@ const styles = StyleSheet.create({
   progressStepDone: {
     color: colors.success,
     fontWeight: "700",
+  },
+  progressStepLocked: {
+    backgroundColor: colors.lineSoft,
+  },
+  progressStepTextLocked: {
+    color: colors.disabled,
+  },
+  accessNotice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    backgroundColor: colors.warningSoft,
+    borderRadius: radii.md,
+    padding: spacing.md,
+  },
+  accessNoticeText: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: "600",
+    color: colors.warning,
+    lineHeight: 16,
   },
   quantityBlock: {
     gap: spacing.sm,

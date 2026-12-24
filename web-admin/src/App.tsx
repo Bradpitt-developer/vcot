@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { NavLink, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import {
-  ClipboardList, FileSpreadsheet, LayoutDashboard, LogOut, LockKeyhole,
-  ShieldCheck, UsersRound,
+  ClipboardCheck, ClipboardList, FileSpreadsheet, History, LayoutDashboard,
+  LogOut, LockKeyhole, ShieldCheck, Truck, UsersRound,
 } from "lucide-react";
 import { api, getToken, setToken, type SessionUser } from "./api";
 import Dashboard from "./pages/Dashboard";
@@ -10,6 +10,9 @@ import People from "./pages/People";
 import Entries from "./pages/Entries";
 import Lots from "./pages/Lots";
 import Admins from "./pages/Admins";
+import TransportNames from "./pages/TransportNames";
+import Assignments from "./pages/Assignments";
+import Activity from "./pages/Activity";
 
 function Login({ onLogin }: { onLogin: (user: SessionUser) => void }) {
   const [username, setUsername] = useState("");
@@ -63,6 +66,9 @@ const nav = [
   { to: "/people", label: "People", icon: UsersRound },
   { to: "/entries", label: "Work entries", icon: ClipboardList },
   { to: "/reports", label: "Reports", icon: FileSpreadsheet },
+  { to: "/transport", label: "Transport names", icon: Truck },
+  { to: "/assignments", label: "Assignments", icon: ClipboardCheck },
+  { to: "/activity", label: "Activity history", icon: History },
   { to: "/lots", label: "Manage lots", icon: LockKeyhole },
   { to: "/admins", label: "Manage admins", icon: ShieldCheck },
 ];
@@ -113,6 +119,9 @@ export default function App() {
             <Route path="/people" element={<People />} />
             <Route path="/entries" element={<Entries />} />
             <Route path="/reports" element={<Entries reportsOnly />} />
+            <Route path="/transport" element={<TransportNames />} />
+            <Route path="/assignments" element={<Assignments />} />
+            <Route path="/activity" element={<Activity />} />
             <Route path="/lots" element={<Lots />} />
             <Route path="/admins" element={<Admins />} />
             <Route path="*" element={<Navigate to="/" replace />} />

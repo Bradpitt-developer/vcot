@@ -112,6 +112,62 @@ export type AdminProductionLot = ProductionLot & {
   entryCount: number;
 };
 
+export type ManagerAssignment = {
+  id: string;
+  managerId: string;
+  managerName: string;
+  managerUsername: string;
+  department: Department;
+  workStep: string;
+  lotNo: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type TransportName = {
+  id: string;
+  name: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type TransportEntry = {
+  id: string;
+  sheetId: string;
+  slNo: number;
+  lrNo: string;
+  nagNo: number;
+  baleNos: string[];
+  baleCount: number;
+  status: "Claimed" | "Unclaimed";
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type TransportSheet = {
+  id: string;
+  serialId: number;
+  sheetDate: string;
+  department: Department;
+  managerId: string;
+  managerName: string;
+  transportNameId: string;
+  transportName: string;
+  entries: TransportEntry[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type TransportReportRow = {
+  slNo: number;
+  lrNo: string;
+  transportName: string;
+  sheetSerialId: number;
+  managerName: string;
+  department: Department;
+};
+
 export type ManagerHomeData = {
   employees: Employee[];
   operations: Operation[];
@@ -120,6 +176,7 @@ export type ManagerHomeData = {
     todayEntries: number;
     todayPieces: number;
   };
+  assignments: ManagerAssignment[];
 };
 
 export type AdminDashboardData = {
@@ -270,4 +327,23 @@ export type DataSource = {
     search?: string,
     offset?: number
   ): Promise<PagedResult<{ entries: WorkEntry[] }>>;
+
+  transportNames(): Promise<TransportName[]>;
+  transportSheets(): Promise<TransportSheet[]>;
+  createTransportSheet(input: {
+    transportNameId: string;
+    entries: { lrNo: string; nagNo: number }[];
+  }): Promise<TransportSheet>;
+  updateTransportSheet(
+    id: string,
+    input: {
+      baleNos?: Record<string, string[]>;
+      addEntries?: { lrNo: string; nagNo: number }[];
+    }
+  ): Promise<TransportSheet>;
+  transportReport(date: string): Promise<{
+    date: string;
+    claimed: TransportReportRow[];
+    unclaimed: TransportReportRow[];
+  }>;
 };

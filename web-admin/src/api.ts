@@ -31,6 +31,19 @@ export type DashboardData = {
   recentEntries: WorkEntry[];
 };
 export type Paged<T> = { hasMore: boolean } & T;
+export type TransportName = { id: string; name: string; isActive: boolean; createdAt: string; updatedAt: string };
+export type ManagerAssignment = {
+  id: string; managerId: string; managerName: string; managerUsername: string;
+  department: Department; workStep: string; lotNo: string | null;
+  createdAt: string; updatedAt: string;
+};
+export type ActivityRecord = {
+  id: string; actorId: string; actorName: string; actorRole: "admin" | "manager";
+  occurredAt: string; department: Department | null; area: string;
+  action: "create" | "edit" | "delete" | "assign";
+  entityType: string; lotNo: string | null; lrNo: string | null;
+  oldValue: string | null; newValue: string | null;
+};
 
 export function getToken(): string {
   return localStorage.getItem(TOKEN_KEY) || "";
@@ -128,4 +141,35 @@ export const api = {
     request<{ file: { filename: string; contentType: string; base64: string } }>(
       `/admin/reports/production?from=${from}&to=${to}&department=${department === "ALL" ? "" : department}&operationId=all&status=${status}`,
     ),
+  transportNames: (activeOnly = false) =>
+    request<{ names: TransportName[] }>(`/admin/transport-names?activeOnly=${activeOnly ? "true" : "false"}`),
+  createTransportName: (name: string) =>
+    request<{ name: TransportName }>("/admin/transport-names", { method: "POST", body: { name } }),
+  updateTransportName: (id: string, input: { name?: string; isActive?: boolean }) =>
+    request<{ name: TransportName }>(`/admin/transport-names/${id}`, { method: "PATCH", body: input }),
+  assignments: (managerId = "", limit = 100, offset = 0) =>
+    request<Paged<{ assignments: ManagerAssignment[] }>>(
+      `/admin/assignments?managerId=${encodeURIComponent(managerId)}&limit=${limit}&offset=${offset}`,
+    ),
+  createAssignment: (input: { managerId: string; workStep: string; lotNo?: string | null }) =>
+    request<{ assignment: ManagerAssignment }>("/admin/assignments", { method: "POST", body: input }),
+  updateAssignment: (id: string, input: { workStep?: string; lotNo?: string | null }) =>
+    request<{ assignment: ManagerAssignment }>(`/admin/assignments/${id}`, { method: "PATCH", body: input }),
+  deleteAssignment: (id: string) =>
+    request<unknown>(`/admin/assignments/${id}`, { method: "DELETE" }),
+  activity: (filters: {
+    scope?: "all" | "admin" | "manager"; person?: string; from?: string;
+    to?: string; lotNo?: string; department?: string; limit?: number; offset?: number;
+  }) => {
+    const query = new URLSearchParams();
+    if (filters.scope) query.set("scope", filters.scope);
+    if (filters.person) query.set("person", filters.person);
+    if (filters.from) query.set("from", filters.from);
+    if (filters.to) query.set("to", filters.to);
+    if (filters.lotNo) query.set("lotNo", filters.lotNo);
+    if (filters.department) query.set("department", filters.department);
+    query.set("limit", String(filters.limit ?? 50));
+    if (filters.offset) query.set("offset", String(filters.offset));
+    return request<Paged<{ activities: ActivityRecord[] }>>(`/admin/activity?${query.toString()}`);
+  },
 };

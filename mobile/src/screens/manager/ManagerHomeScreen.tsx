@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   RefreshControl,
@@ -101,12 +101,34 @@ export function ManagerHomeScreen({ navigation }: Props) {
       hint: "Employee",
     })) || [];
 
-  const operationOptions: SelectOption[] =
-    home?.operations.map((operation) => ({
-      value: operation.id,
-      label: operation.name,
-      hint: "Operation",
-    })) || [];
+  const assignedOperations = useMemo(() => {
+    const assignments = home?.assignments ?? [];
+    const lotKey = lotNo.trim().toLowerCase();
+    const allowed = new Set(
+      assignments
+        .filter(
+          (assignment) =>
+            assignment.lotNo === null ||
+            (lotKey !== "" && assignment.lotNo.trim().toLowerCase() === lotKey)
+        )
+        .map((assignment) => assignment.workStep.trim().toLowerCase())
+    );
+    return (home?.operations ?? []).filter((operation) =>
+      allowed.has(operation.name.trim().toLowerCase())
+    );
+  }, [home?.assignments, home?.operations, lotNo]);
+
+  useEffect(() => {
+    if (operationId && !assignedOperations.some((item) => item.id === operationId)) {
+      setOperationId(null);
+    }
+  }, [assignedOperations, operationId]);
+
+  const operationOptions: SelectOption[] = assignedOperations.map((operation) => ({
+    value: operation.id,
+    label: operation.name,
+    hint: "Operation",
+  }));
 
   const selectedEmployee = home?.employees.find(
     (employee) => employee.id === employeeId

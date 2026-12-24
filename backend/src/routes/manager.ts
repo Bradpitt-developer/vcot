@@ -15,7 +15,12 @@ import type {
   TodaySummaryRow,
   WorkEntryRow,
 } from "../types";
+import { activitySummary, recordActivity } from "../utils/activity";
 import { asyncHandler } from "../utils/http";
+import {
+  allowsStepAndLot,
+  loadManagerAssignments,
+} from "../utils/manager-assignments";
 import { ENTRY_SELECT, TODAY_FILTER } from "../utils/queries";
 import { loadEmployeeOperations } from "../utils/employee-operations";
 import { toEmployee, toEntry, toOperation } from "../utils/serializers";
@@ -57,7 +62,7 @@ router.get(
     const scope = managerScope(req, res);
     if (!scope) return;
 
-    const [employees, operations, entries, today] = await Promise.all([
+    const [employees, operations, entries, today, assignments] = await Promise.all([
       pool.query<EmployeeRow>(
         `SELECT id, name, department, is_active, created_at
          FROM employees
@@ -85,6 +90,7 @@ router.get(
          WHERE w.manager_id = $1 AND ${TODAY_FILTER}`,
         [scope.id],
       ),
+      loadManagerAssignments(pool, scope.id),
     ]);
 
     const operationMap = await loadEmployeeOperations(
@@ -102,6 +108,7 @@ router.get(
         todayEntries: today.rows[0]?.entries ?? 0,
         todayPieces: today.rows[0]?.pieces ?? 0,
       },
+      assignments,
     });
   }),
 );
@@ -186,6 +193,13 @@ router.post(
       });
     }
 
+    const assignments = await loadManagerAssignments(pool, scope.id);
+    if (!allowsStepAndLot(assignments, operation.name, lotNo)) {
+      return res.status(403).json({
+        error: "Your admin has not assigned this work step and lot number to you.",
+      });
+    }
+
     const insert = await pool.query<{ id: string }>(
       `INSERT INTO work_entries
          (employee_id, manager_id, operation_id, department, lot_no, quantity)
@@ -215,6 +229,21 @@ router.post(
     if (!entry) {
       throw new Error("Submitted work entry could not be loaded.");
     }
+
+    await recordActivity(pool, {
+      actor: getAuthenticatedUser(req),
+      action: "create",
+      area: "Work entries",
+      entityType: "work entry",
+      department: scope.department,
+      lotNo,
+      newValue: activitySummary({
+        employee: employee.name,
+        "work step": operation.name,
+        "lot no.": lotNo,
+        pcs: quantity,
+      }),
+    });
 
     return res.status(201).json({ entry: toEntry(entry) });
   }),
