@@ -25,7 +25,7 @@ app is local-only and is not production auth.
 
 Repository: `https://github.com/Bradpitt-developer/vcot.git`, branch `main`.
 Local checkout: `F:\Employee-Management`.
-Current deployed commit: `6d8b408` (`Add bale number inputs to entry forms with 1-6 digit limit`; earlier deploys: `e87ad22` used 6-digit numeric bale numbers, `cfe7fda` moved the transport report PDF to admin reports and added the Manage options tab, `e50669e` fixed the `/manager/transport` mount, `7217c1b` added transport sheets, manager assignments and activity history).
+Current deployed commit: `dcc2de1` (`Redesign transport PDF, split downloads and add sheet ID lookup`; earlier deploys: `6d8b408` added bale inputs to entry forms, `e87ad22` used 6-digit numeric bale numbers, `cfe7fda` moved the transport report PDF to admin reports and added the Manage options tab, `e50669e` fixed the `/manager/transport` mount, `7217c1b` added transport sheets, manager assignments and activity history).
 
 Key entry points:
 
@@ -242,11 +242,15 @@ for both domains, old vhosts temporarily proxy to AWS during DNS cache expiry.
   until an admin assigns `(work step, optional lot no.)` pairs on the website;
   add Transport Names and assignments before rolling out the new APK.
 - **Transport Report** lives only in the admin website's Reports → *Transport Report*
-  sub-tab (`/admin/transport/report` and `/admin/transport/report/pdf`, generated
-  with `pdfkit`): Claimed and Unclaimed sections, SL No. / LR No. / Transport Name,
-  a blank starting/ending date area for handwriting, and one bordered box per
-  recorded 1–6 digit Bale No. Mobile has a `Manage` bottom tab showing the
-  `Transport` card directly (shown only when assigned) with sheets only.
+  sub-tab, with two downloads: *Download Claimed PDF* and *Download Unclaimed PDF*
+  (`GET /admin/transport/report/pdf?date=YYYY-MM-DD&section=claimed|unclaimed`,
+  generated with `pdfkit`, multi-page with repeated headers). Columns in order:
+  SL No., auto sheet start Date, Transport name, LR No., blank Starting date,
+  NAG, blank Ending date, vertical bordered Bale No. cells, and Bales completed
+  (`filled / NAG`). Mobile has a `Manage` bottom tab showing the `Transport` card
+  directly (only when assigned), with sheets plus "Open saved sheet by ID"
+  (`GET /manager/transport/sheets/by-serial/:serialId`, owner-only) to edit any
+  saved sheet on a later day.
 - **Admin credentials check:** an API login smoke test with `ADMIN_USERNAME` /
   `ADMIN_PASSWORD` from `backend/.env` returned 401 while the deployed database
   has a different admin password hash; verify/rotate `.env` before relying on
