@@ -233,7 +233,8 @@ for both domains, old vhosts temporarily proxy to AWS during DNS cache expiry.
 
 - **EAS free-plan build quota** was exhausted on 2026-12-24 and resets
   **2027-01-01**. The APK at commit `1c32bda` (https://expo.dev/artifacts/eas/_MXR7DHo4HCseF0NmjPYozXIdMtyX08gPV5AgAA2zHo.apk)
-  already remembers main-admin access; the deployed commit `7217c1b` adds the
+  already remembers main-admin access; mobile commit `8cffa86` (preserves saved
+  bale numbers while editing a sheet) and the server deploy `dcc2de1` add the
   no-flash loading state, Transport sheets/report, assignment-gated manager
   access and updated on-screen text, so a new APK is needed after quota resets.
 - **New tables on AWS** (`transport_names`, `transport_sheets`, `transport_entries`,
