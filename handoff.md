@@ -44,23 +44,30 @@ Key entry points:
 
 ## 2. Servers
 
-### 2.1 Primary server — `server.systaio.com` (also the designated AI-model server)
+### 2.1 Primary server — AWS EC2 `silai-saathi-production` (migrated 2026-12-24)
 
 | Item | Value |
 | --- | --- |
-| Hostname | `server.systaio.com` |
-| Public IP | `66.116.242.64` |
-| OS | AlmaLinux 9.9, cPanel / EasyApache |
-| Web server | Apache 2.4 (ports 80/443) + PHP-FPM; cPanel-managed vhosts |
+| Instance | `i-03911e116cefb02c` (`silai-saathi-production`), `ap-south-1` Mumbai |
+| Elastic IP | `16.4.179.210` |
+| OS | Ubuntu 24.04 LTS, `t3.micro` (2 vCPU / 1 GB RAM + 2 GB swap), 30 GB gp3 |
+| Web server | Nginx 1.24 + Let's Encrypt HTTPS (`certbot`, auto-renew) |
 | Node.js / npm | v20.20.2 / 10.8.2 |
-| Process manager | systemd for this API; PM2 for other apps |
-| SQL | PostgreSQL on `127.0.0.1:5432` (plus MariaDB for cPanel) |
-| SSH (from this Windows machine) | key `C:\Users\CHAND\.ssh\pango-deploy`, user `root` |
+| Process manager | systemd `silai-saathi-api` on port 4000 |
+| SQL | PostgreSQL 16 on `127.0.0.1:5432`, database `silai_saathi` |
+| SSH (from this Windows machine) | key `C:\Users\CHAND\.ssh\pango-server.pem`, user `ubuntu` (passwordless `sudo`) |
 
-This is the host that serves `api.vcotstitchindustries.com` and runs the
-Silai Saathi API. **Per the project owner, this is also the server designated
-for the AI model.** See section 3 for its current state and what must be added
-before an AI workload can be considered live here.
+This host serves both `api.vcotstitchindustries.com` (reverse proxy to
+`127.0.0.1:4000`) and `admin.vcotstitchindustries.com` (static React SPA in
+`/var/www/admin`). The API code is cloned from GitHub at
+`/home/ubuntu/silai-saathi`; the production `.env` is
+`/home/ubuntu/silai-saathi/backend/.env` (mode 600).
+
+**Legacy host:** `server.systaio.com` (`66.116.242.64`, key `pango-deploy`,
+also the owner-designated AI-model server) previously ran this app. Its Apache
+vhosts for `api.` and `admin.` now proxy to `https://16.4.179.210/` so any
+client with a cached DNS record still reaches AWS with no split data. It can be
+decommissioned after DNS caches expire (up to 4 hours).
 
 Paths on this server:
 
@@ -99,8 +106,8 @@ This server is **not part of the Silai Saathi deployment**. It was checked on
 
 ## 3. AI-model server notes (`server.systaio.com`)
 
-- Designated host: `server.systaio.com` (`66.116.242.64`), same host as the
-  Silai Saathi API. SSH as root with the `pango-deploy` key (section 2.1).
+- Designated host: `server.systaio.com` (`66.116.242.64`), the legacy host
+  (section 2.1). SSH as root with the `pango-deploy` key.
 - At the time of this handoff **no AI/LLM model service was running or
   configured on this host** — no Ollama/llama.cpp/Python inference service was
   found in running services, listening ports, or PM2. It is a general-purpose
