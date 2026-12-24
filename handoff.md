@@ -25,7 +25,7 @@ app is local-only and is not production auth.
 
 Repository: `https://github.com/Bradpitt-developer/vcot.git`, branch `main`.
 Local checkout: `F:\Employee-Management`.
-Current deployed commit: `e50669e` (`Mount manager transport routes at /manager/transport`; `7217c1b` added transport sheets, manager assignments and activity history; `84fce66` was the previous deploy).
+Current deployed commit: `cfe7fda` (`Move transport report PDF to admin reports and add Manage options tab`; earlier deploys: `e50669e` fixed the `/manager/transport` mount, `7217c1b` added transport sheets, manager assignments and activity history).
 
 Key entry points:
 
@@ -241,6 +241,12 @@ for both domains, old vhosts temporarily proxy to AWS during DNS cache expiry.
   after a `pg_dump` backup in `/home/ubuntu/backups/`. Managers are locked down
   until an admin assigns `(work step, optional lot no.)` pairs on the website;
   add Transport Names and assignments before rolling out the new APK.
+- **Transport Report** lives only in the admin website's Reports → *Transport Report*
+  sub-tab (`/admin/transport/report` and `/admin/transport/report/pdf`, generated
+  with `pdfkit`): Claimed and Unclaimed sections, SL No. / LR No. / Transport Name,
+  a blank starting/ending date area for handwriting, and one bordered box per
+  recorded 4-digit Bale No. Mobile has a `Manage` bottom tab → `Manager` option →
+  `Transport` card (shown only when assigned) with sheets only.
 - **Admin credentials check:** an API login smoke test with `ADMIN_USERNAME` /
   `ADMIN_PASSWORD` from `backend/.env` returned 401 while the deployed database
   has a different admin password hash; verify/rotate `.env` before relying on
