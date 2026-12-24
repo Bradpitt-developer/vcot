@@ -59,7 +59,7 @@ app.use("/admin", adminControlRoutes);
 app.use("/admin", adminRoutes);
 app.use("/manager", managerRoutes);
 app.use("/manager", managerLotRoutes);
-app.use("/manager", managerTransportRoutes);
+app.use("/manager/transport", managerTransportRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ error: "Route not found." });
