@@ -5,6 +5,7 @@ import { api, getMainPassword, setMainPassword, type AdminAccount } from "../api
 export default function Admins() {
   const [master, setMaster] = useState(() => getMainPassword());
   const [admins, setAdmins] = useState<AdminAccount[] | null>(null);
+  const [checkingSaved, setCheckingSaved] = useState(() => Boolean(getMainPassword()));
   const [error, setError] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState({ name: "", username: "", password: "" });
@@ -30,7 +31,7 @@ export default function Admins() {
     void api.admins(saved).then((result) => {
       setAdmins(result.admins);
       setError("");
-    }).catch(() => setMainPassword(""));
+    }).catch(() => setMainPassword("")).finally(() => setCheckingSaved(false));
   }, []);
 
   function forget() {
@@ -64,6 +65,15 @@ export default function Admins() {
     } catch (err) { setError((err as Error).message); }
   }
 
+  if (checkingSaved) {
+    return (
+      <>
+        <div className="page-head"><div><h1>Manage admins</h1><p>Restoring main admin access…</p></div></div>
+        <div className="card gate"><p className="hint">Please wait…</p></div>
+      </>
+    );
+  }
+
   if (admins === null) {
     return (
       <>
@@ -71,7 +81,7 @@ export default function Admins() {
         <div className="card gate">
           <div className="gate-icon"><LockKeyhole size={28} /></div>
           <h3>Main admin access</h3>
-          <p>Enter the main admin password to manage administrator accounts.</p>
+          <p>Enter the main admin password to manage administrator accounts. It is remembered on this browser until you log out or tap Lock.</p>
           <div className="field" style={{ textAlign: "left" }}>
             <label>Main admin password</label>
             <input type="password" value={master} onChange={(e) => { setMaster(e.target.value); setError(""); }} onKeyDown={(e) => { if (e.key === "Enter") void unlock(); }} />

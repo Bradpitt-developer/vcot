@@ -7,6 +7,7 @@ const PAGE = 25;
 export default function Lots() {
   const [master, setMaster] = useState(() => getMainPassword());
   const [unlocked, setUnlocked] = useState(false);
+  const [checkingSaved, setCheckingSaved] = useState(() => Boolean(getMainPassword()));
   const [error, setError] = useState("");
   const [lots, setLots] = useState<ProductionLot[]>([]);
   const [search, setSearch] = useState("");
@@ -48,9 +49,13 @@ export default function Lots() {
     const saved = getMainPassword();
     if (!saved) return;
     void (async () => {
-      const ok = await load(0, "", "all", saved);
-      if (ok) { skipRef.current = true; setUnlocked(true); }
-      else setMainPassword("");
+      try {
+        const ok = await load(0, "", "all", saved);
+        if (ok) { skipRef.current = true; setUnlocked(true); }
+        else setMainPassword("");
+      } finally {
+        setCheckingSaved(false);
+      }
     })();
   }, []);
 
@@ -98,6 +103,15 @@ export default function Lots() {
     } catch (err) { setError((err as Error).message); }
   }
 
+  if (checkingSaved) {
+    return (
+      <>
+        <div className="page-head"><div><h1>Manage lots</h1><p>Restoring main admin access…</p></div></div>
+        <div className="card gate"><p className="hint">Please wait…</p></div>
+      </>
+    );
+  }
+
   if (!unlocked) {
     return (
       <>
@@ -105,7 +119,7 @@ export default function Lots() {
         <div className="card gate">
           <div className="gate-icon"><LockKeyhole size={28} /></div>
           <h3>Main admin access</h3>
-          <p>Enter the main admin password to view and correct lots. It is never saved in the browser.</p>
+          <p>Enter the main admin password to view and correct lots. It is remembered on this browser until you log out or tap Lock.</p>
           <div className="field" style={{ textAlign: "left" }}>
             <label>Main admin password</label>
             <input type="password" value={master} onChange={(e) => { setMaster(e.target.value); setError(""); }} onKeyDown={(e) => { if (e.key === "Enter") void unlock(); }} placeholder="Main admin password" />

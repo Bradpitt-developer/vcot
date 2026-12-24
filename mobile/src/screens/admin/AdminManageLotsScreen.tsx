@@ -48,6 +48,7 @@ export function AdminManageLotsScreen({ navigation }: Props) {
   const { showToast } = useToast();
   const [mainPassword, setMainPassword] = useState("");
   const [unlocked, setUnlocked] = useState(false);
+  const [restoring, setRestoring] = useState(true);
   const [loading, setLoading] = useState(false);
   const [unlockError, setUnlockError] = useState<string | null>(null);
   const [lots, setLots] = useState<AdminProductionLot[]>([]);
@@ -184,7 +185,11 @@ export function AdminManageLotsScreen({ navigation }: Props) {
     let mounted = true;
     void (async () => {
       const saved = await loadMainAdminPassword();
-      if (!mounted || !saved) return;
+      if (!mounted) return;
+      if (!saved) {
+        setRestoring(false);
+        return;
+      }
       setMainPassword(saved);
       const ok = await loadLots({
         status: "all",
@@ -198,6 +203,7 @@ export function AdminManageLotsScreen({ navigation }: Props) {
       } else {
         await clearMainAdminPassword();
       }
+      if (mounted) setRestoring(false);
     })();
     return () => {
       mounted = false;
@@ -369,7 +375,12 @@ export function AdminManageLotsScreen({ navigation }: Props) {
             }
           }}
         >
-          {!unlocked ? (
+          {restoring ? (
+            <View style={styles.loadingRow}>
+              <ActivityIndicator color={colors.primary} />
+              <Text style={styles.loadingText}>Restoring main admin access…</Text>
+            </View>
+          ) : !unlocked ? (
             <>
               <View style={styles.lockCard}>
                 <View style={styles.lockIconWrap}>
@@ -408,7 +419,7 @@ export function AdminManageLotsScreen({ navigation }: Props) {
               />
 
               <Text style={styles.securityNote}>
-                This password stays only on this screen and is never saved.
+                This password is remembered on this device until you log out or tap Lock.
               </Text>
             </>
           ) : (
@@ -792,7 +803,13 @@ const styles = StyleSheet.create({
   summaryRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   summaryTitle: { fontSize: 11.5, fontWeight: "800", color: colors.ink },
   summaryHint: { fontSize: 10, color: colors.faint },
-  loadingRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, paddingVertical: spacing.xl },
+  loadingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingVertical: spacing.xxl,
+  },
   loadingText: { fontSize: 11, color: colors.muted },
   lotList: { gap: spacing.sm },
   lotCard: {

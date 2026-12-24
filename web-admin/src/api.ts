@@ -33,22 +33,22 @@ export type DashboardData = {
 export type Paged<T> = { hasMore: boolean } & T;
 
 export function getToken(): string {
-  return sessionStorage.getItem(TOKEN_KEY) || "";
+  return localStorage.getItem(TOKEN_KEY) || "";
 }
 export function setToken(token: string): void {
-  if (token) sessionStorage.setItem(TOKEN_KEY, token);
+  if (token) localStorage.setItem(TOKEN_KEY, token);
   else {
-    sessionStorage.removeItem(TOKEN_KEY);
-    sessionStorage.removeItem(MAIN_KEY);
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(MAIN_KEY);
   }
 }
 
 export function getMainPassword(): string {
-  return sessionStorage.getItem(MAIN_KEY) || "";
+  return localStorage.getItem(MAIN_KEY) || "";
 }
 export function setMainPassword(password: string): void {
-  if (password) sessionStorage.setItem(MAIN_KEY, password);
-  else sessionStorage.removeItem(MAIN_KEY);
+  if (password) localStorage.setItem(MAIN_KEY, password);
+  else localStorage.removeItem(MAIN_KEY);
 }
 
 type Options = {

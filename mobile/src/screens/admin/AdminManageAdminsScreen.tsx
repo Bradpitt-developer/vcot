@@ -47,6 +47,7 @@ export function AdminManageAdminsScreen({ navigation }: Props) {
   const { showToast } = useToast();
   const [mainPassword, setMainPassword] = useState("");
   const [admins, setAdmins] = useState<AdminAccount[] | null>(null);
+  const [restoring, setRestoring] = useState(true);
   const [unlocking, setUnlocking] = useState(false);
   const [unlockError, setUnlockError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -81,7 +82,11 @@ export function AdminManageAdminsScreen({ navigation }: Props) {
     let mounted = true;
     void (async () => {
       const saved = await loadMainAdminPassword();
-      if (!mounted || !saved) return;
+      if (!mounted) return;
+      if (!saved) {
+        setRestoring(false);
+        return;
+      }
       setMainPassword(saved);
       setUnlocking(true);
       try {
@@ -91,7 +96,10 @@ export function AdminManageAdminsScreen({ navigation }: Props) {
       } catch {
         if (mounted) await clearMainAdminPassword();
       } finally {
-        if (mounted) setUnlocking(false);
+        if (mounted) {
+          setUnlocking(false);
+          setRestoring(false);
+        }
       }
     })();
     return () => {
@@ -216,7 +224,12 @@ export function AdminManageAdminsScreen({ navigation }: Props) {
           automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
           showsVerticalScrollIndicator={false}
         >
-          {!unlocked ? (
+          {restoring ? (
+            <View style={styles.loadingRow}>
+              <ActivityIndicator color={colors.primary} />
+              <Text style={styles.loadingText}>Restoring main admin access…</Text>
+            </View>
+          ) : !unlocked ? (
             <>
               <View style={styles.lockCard}>
                 <View style={styles.lockIconWrap}>
@@ -253,7 +266,7 @@ export function AdminManageAdminsScreen({ navigation }: Props) {
                 icon={<ShieldCheck size={17} color={colors.white} strokeWidth={2.3} />}
               />
               <Text style={styles.securityNote}>
-                This password stays only on this screen and is never saved.
+                This password is remembered on this device until you log out or tap Lock.
               </Text>
             </>
           ) : (
@@ -429,6 +442,14 @@ const styles = StyleSheet.create({
     lineHeight: 15,
     textAlign: "center",
   },
+  loadingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingVertical: spacing.xxl,
+  },
+  loadingText: { fontSize: 11, color: colors.muted },
   forgetButton: {
     flexDirection: "row",
     alignItems: "center",
