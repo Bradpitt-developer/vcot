@@ -92,6 +92,7 @@ export function ManagerManageScreen() {
       );
       setNames(namesResult);
       setSheets(sheetsResult);
+      setBaleDrafts({});
       setLoadError(null);
     } catch (error) {
       setLoadError(errorMessage(error));
@@ -185,10 +186,16 @@ export function ManagerManageScreen() {
     return entry ? [...entry.baleNos] : Array(nagNo).fill("");
   };
 
-  const setBaleValue = (entryId: string, nagNo: number, index: number, value: string) => {
+  const setBaleValue = (
+    sheet: TransportSheet,
+    entryId: string,
+    index: number,
+    value: string
+  ) => {
     const cleaned = value.replace(/\D/g, "").slice(0, 6);
     setBaleDrafts((current) => {
-      const list = current[entryId] ?? Array(nagNo).fill("");
+      const entry = sheet.entries.find((candidate) => candidate.id === entryId);
+      const list = current[entryId] ?? (entry ? [...entry.baleNos] : []);
       const next = [...list];
       next[index] = cleaned;
       return { ...current, [entryId]: next };
@@ -263,6 +270,11 @@ export function ManagerManageScreen() {
         setLookupError(`Sheet #${serial} was not found for your account.`);
         return;
       }
+      setSheets((current) => {
+        const without = current.filter((item) => item.id !== sheet.id);
+        return [sheet, ...without];
+      });
+      setBaleDrafts({});
       setOpenedSerial(sheet.serialId);
       setSaveError(null);
     } catch (error) {
@@ -621,7 +633,7 @@ export function ManagerManageScreen() {
                                 <TextInput
                                   value={value}
                                   onChangeText={(text) =>
-                                    setBaleValue(entry.id, entry.nagNo, index, text)
+                                    setBaleValue(sheet, entry.id, index, text)
                                   }
                                   placeholder="000000"
                                   placeholderTextColor={colors.faint}
