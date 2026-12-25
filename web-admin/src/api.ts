@@ -17,7 +17,7 @@ export type Manager = { id: string; name: string; username: string; department: 
 export type Employee = { id: string; name: string; department: Department; isActive: boolean; createdAt: string; operations: Operation[] };
 export type AdminAccount = { id: string; name: string; username: string; isActive: boolean; createdAt: string; lastLoginAt?: string | null };
 export type WorkEntry = {
-  id: string; employeeName: string; managerName: string; operationName: string;
+  id: string; employeeId: string; employeeName: string; managerName: string; operationName: string;
   lotNo: string; quantity: number; department: Department; createdAt: string;
   foldingStatus?: "finished" | "unfinished" | null;
 };
@@ -126,6 +126,8 @@ export const api = {
     request<{ operation: Operation }>(`/admin/operations/${id}`, { method: "PATCH", body: input }),
   entries: (limit = 50, offset = 0, search = "", department = "") =>
     request<Paged<{ entries: WorkEntry[] }>>(`/admin/entries?limit=${limit}&offset=${offset}&search=${encodeURIComponent(search)}&department=${department}`),
+  updateEntryEmployee: (id: string, employeeId: string) =>
+    request<{ entry: WorkEntry }>(`/admin/entries/${id}`, { method: "PATCH", body: { employeeId } }),
   lots: (masterPassword: string, limit = 25, offset = 0, search = "", status = "all") =>
     request<Paged<{ lots: ProductionLot[] }>>(`/admin/lots?limit=${limit}&offset=${offset}&search=${encodeURIComponent(search)}&status=${status}`, { masterPassword }),
   updateLot: (id: string, input: { quantity?: number; lotNo?: string }, masterPassword: string) =>

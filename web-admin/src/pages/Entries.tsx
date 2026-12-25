@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type Department, type WorkEntry } from "../api";
+import { api, type Department, type Employee, type WorkEntry } from "../api";
 
 const PAGE = 50;
 
@@ -12,6 +12,10 @@ function daysAgo(days: number) {
 
 export default function Entries({ reportsOnly = false }: { reportsOnly?: boolean }) {
   const [entries, setEntries] = useState<WorkEntry[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingEmployeeId, setEditingEmployeeId] = useState("");
+  const [saving, setSaving] = useState(false);
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [search, setSearch] = useState("");
@@ -39,6 +43,33 @@ export default function Entries({ reportsOnly = false }: { reportsOnly?: boolean
     const timeout = setTimeout(() => void load(0, search, department), 250);
     return () => clearTimeout(timeout);
   }, [search, department, reportsOnly]);
+
+  useEffect(() => {
+    if (reportsOnly) return;
+    api.employees(100, 0)
+      .then((result) => setEmployees(result.employees))
+      .catch((err) => setError((err as Error).message));
+  }, [reportsOnly]);
+
+  async function saveEmployee(entryId: string) {
+    if (!editingEmployeeId) {
+      setError("Select an employee.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      const result = await api.updateEntryEmployee(entryId, editingEmployeeId);
+      setEntries((current) =>
+        current.map((entry) => (entry.id === result.entry.id ? result.entry : entry)),
+      );
+      setEditingId(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
 
   function saveFile(base64: string, contentType: string, filename: string) {
     const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
@@ -134,24 +165,72 @@ export default function Entries({ reportsOnly = false }: { reportsOnly?: boolean
       </div>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Employee</th><th>Operation</th><th>Lot</th><th>Section</th><th>Pcs</th><th>Manager</th><th>Time</th></tr></thead>
+          <thead><tr><th>Employee</th><th>Operation</th><th>Lot</th><th>Section</th><th>Pcs</th><th>Manager</th><th>Time</th><th>Edit</th></tr></thead>
           <tbody>
-            {entries.map((entry) => (
-              <tr key={entry.id}>
-                <td><strong>{entry.employeeName}</strong></td>
-                <td>
-                  {entry.operationName}
-                  {entry.foldingStatus === "unfinished" ? (
-                    <span className="pill unfinished" style={{ marginLeft: 8 }}>Unfinished</span>
-                  ) : null}
-                </td>
-                <td>{entry.lotNo}</td>
-                <td><span className={`pill ${entry.department.toLowerCase()}`}>{entry.department === "PETTICOAT" ? "Petticoat" : "RMG"}</span></td>
-                <td><strong>{entry.quantity}</strong></td>
-                <td>{entry.managerName}</td>
-                <td>{new Date(entry.createdAt).toLocaleString("en-IN")}</td>
-              </tr>
-            ))}
+            {entries.map((entry) => {
+              const isEditing = editingId === entry.id;
+              const options = employees.filter(
+                (employee) => employee.department === entry.department,
+              );
+              return (
+                <tr key={entry.id}>
+                  <td>
+                    {isEditing ? (
+                      <select
+                        className="input"
+                        value={editingEmployeeId}
+                        onChange={(e) => setEditingEmployeeId(e.target.value)}
+                        style={{ minHeight: 32, minWidth: 150 }}
+                      >
+                        {options.map((employee) => (
+                          <option key={employee.id} value={employee.id}>{employee.name}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <strong>{entry.employeeName}</strong>
+                    )}
+                  </td>
+                  <td>
+                    {entry.operationName}
+                    {entry.foldingStatus === "unfinished" ? (
+                      <span className="pill unfinished" style={{ marginLeft: 8 }}>Unfinished</span>
+                    ) : null}
+                  </td>
+                  <td>{entry.lotNo}</td>
+                  <td><span className={`pill ${entry.department.toLowerCase()}`}>{entry.department === "PETTICOAT" ? "Petticoat" : "RMG"}</span></td>
+                  <td><strong>{entry.quantity}</strong></td>
+                  <td>{entry.managerName}</td>
+                  <td>{new Date(entry.createdAt).toLocaleString("en-IN")}</td>
+                  <td>
+                    {isEditing ? (
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <button
+                          className="btn small"
+                          disabled={saving}
+                          onClick={() => void saveEmployee(entry.id)}
+                        >
+                          {saving ? "Saving…" : "Save"}
+                        </button>
+                        <button
+                          className="btn secondary small"
+                          disabled={saving}
+                          onClick={() => { setEditingId(null); setError(""); }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        className="btn secondary small"
+                        onClick={() => { setEditingId(entry.id); setEditingEmployeeId(entry.employeeId); setError(""); }}
+                      >
+                        Edit
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
         {entries.length === 0 ? <div className="empty">No entries found.</div> : null}

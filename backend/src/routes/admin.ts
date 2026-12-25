@@ -1659,4 +1659,94 @@ router.get(
   }),
 );
 
+router.patch(
+  "/entries/:id",
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const employeeId = String(requestBody(req).employeeId || "").trim();
+
+    if (!isUuid(id)) {
+      return res.status(400).json({ error: "Invalid work entry ID." });
+    }
+    if (!isUuid(employeeId)) {
+      return res.status(400).json({ error: "Select an employee." });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+
+      const existingResult = await client.query<{
+        id: string;
+        employee_id: string;
+        employee_name: string;
+        department: Department;
+        lot_no: string;
+      }>(
+        `${ENTRY_SELECT} WHERE w.id = $1 FOR UPDATE OF w`,
+        [id],
+      );
+      const existing = existingResult.rows[0];
+      if (!existing) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "Work entry not found." });
+      }
+
+      const employeeResult = await client.query<{
+        id: string;
+        name: string;
+        department: Department;
+        is_active: boolean;
+      }>(
+        `SELECT id, name, department, is_active
+         FROM employees
+         WHERE id = $1`,
+        [employeeId],
+      );
+      const employee = employeeResult.rows[0];
+      if (
+        !employee ||
+        !employee.is_active ||
+        employee.department !== existing.department
+      ) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({
+          error: "That employee is not active in this entry's section.",
+        });
+      }
+
+      if (employee.id !== existing.employee_id) {
+        await client.query(
+          `UPDATE work_entries SET employee_id = $1 WHERE id = $2`,
+          [employee.id, existing.id],
+        );
+      }
+
+      await recordActivity(client, {
+        actor: getAuthenticatedUser(req),
+        action: "edit",
+        area: "Work entries",
+        entityType: "work entry",
+        department: existing.department,
+        lotNo: existing.lot_no,
+        oldValue: activitySummary({ employee: existing.employee_name }),
+        newValue: activitySummary({ employee: employee.name }),
+      });
+
+      const updated = await client.query<WorkEntryRow>(
+        `${ENTRY_SELECT} WHERE w.id = $1`,
+        [id],
+      );
+
+      await client.query("COMMIT");
+      return res.json({ entry: toEntry(updated.rows[0]) });
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }),
+);
+
 export default router;
