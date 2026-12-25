@@ -1,6 +1,6 @@
 # Handoff — Silai Saathi (`Employee-Management`)
 
-Last updated: 2026-12-24
+Last updated: 2026-12-25
 
 ## 1. Project overview
 
@@ -25,7 +25,12 @@ app is local-only and is not production auth.
 
 Repository: `https://github.com/Bradpitt-developer/vcot.git`, branch `main`.
 Local checkout: `F:\Employee-Management`.
-Current deployed commit: `f984166` (`Remove Area from Manage Lots displays`; earlier deploys: `1b358fe` removed the Area input from Add work production workflow and made meter, width, panel and quantity compulsory, `467db9f` allowed duplicate bale numbers within a sheet, `dcc2de1` redesigned the transport PDF, split downloads and added sheet ID lookup, `6d8b408` added bale inputs to entry forms, `e87ad22` used 6-digit numeric bale numbers, `cfe7fda` moved the transport report PDF to admin reports and added the Manage options tab, `e50669e` fixed the `/manager/transport` mount, `7217c1b` added transport sheets, manager assignments and activity history).
+Current deployed commit: `5f6ab41` (`Remove area measurement from database and all layers`).
+Recent deploys: `f984166` removed Area from Manage Lots displays; `1b358fe` made
+Meter, Width, Panel and Quantity compulsory and removed the Area input in Add work;
+`467db9f` allowed duplicate Bale Nos. in a sheet; `dcc2de1` redesigned the
+transport PDF, split Claimed/Unclaimed downloads and added sheet-ID reopening;
+`7217c1b` added transport sheets, manager assignments and activity history.
 
 Key entry points:
 
@@ -38,6 +43,81 @@ Key entry points:
 - `web-admin/src/api.ts`, `src/App.tsx`, `src/pages/*` — browser admin console (Dashboard, People, Work entries, Reports, Manage Lots, Manage Admins).
 - `backend/src/app.ts` — CORS (allows `https://admin.vcotstitchindustries.com`, includes `x-admin-manage-password`), rate limits, error handler.
 - `backend/src/routes/admin.ts` — all admin endpoints with pagination (`limit`/`offset`/`hasMore`), lot-number validation, and work-entry sync on lot edits.
+
+## 1.1 Server connection quick reference — how to connect
+
+This `handoff.md` is the handover document. **Live production is the AWS EC2
+server `16.4.179.210`.** All connections use SSH key pairs stored on this Windows
+workstation under `C:\Users\CHAND\.ssh\` (never commit keys or `.env`).
+
+| Server | Address | SSH user | Private key on Windows | What it is |
+| --- | --- | --- | --- | --- |
+| **Primary production (AWS)** | `16.4.179.210` (`silai-saathi-production`, ap-south-1) | `ubuntu` (passwordless `sudo`; root SSH disabled) | `C:\Users\CHAND\.ssh\pango-server.pem` | Runs this project: API, web admin, PostgreSQL, Nginx, HTTPS |
+| Legacy host | `server.systaio.com` (`66.116.242.64`) | `root` | `C:\Users\CHAND\.ssh\pango-deploy` | Old app server; currently transparent proxy to AWS during DNS cache expiry; other apps still run here |
+| Secondary / pango | `129.121.186.158` (`hal-server-887417`) | `root` | `C:\Users\CHAND\.ssh\pagal-deploy` | Unrelated Meet-App / Land-App only — **not** this project |
+
+**Connect from PowerShell (copy/paste):**
+
+```powershell
+# Primary production server (AWS) — this is where all project work happens
+ssh -i "$env:USERPROFILE\.ssh\pango-server.pem" ubuntu@16.4.179.210
+
+# Legacy proxy server (only if needed)
+ssh -i "$env:USERPROFILE\.ssh\pango-deploy" root@server.systaio.com
+
+# Secondary pango server (not part of this project)
+ssh -i "$env:USERPROFILE\.ssh\pagal-deploy" root@129.121.186.158
+```
+
+**Once connected to the AWS server:**
+
+| Path / service | Purpose |
+| --- | --- |
+| `/home/ubuntu/silai-saathi` | Git clone of `Bradpitt-developer/vcot.git` (`main`) |
+| `/home/ubuntu/silai-saathi/backend/.env` | Production env (`DATABASE_URL`, `JWT_SECRET`, `ADMIN_MASTER_PASSWORD`, `CORS_ORIGIN`), mode 600 |
+| `silai-saathi-api` (systemd, port `4000`) | Express API process |
+| `/var/www/admin` | Built static web admin SPA (`index.html`, `assets/`) |
+| `/etc/nginx/sites-available/silai-saathi` | Nginx config for `api.` and `admin.` domains + Let's Encrypt HTTPS |
+| `/home/ubuntu/backups/` | `pg_dump` backups taken before migrations |
+| PostgreSQL 16 (`127.0.0.1:5432`, DB `silai_saathi`, role `silai_app`) | Only production database |
+
+```bash
+# Open the production database (loads .env without printing secrets)
+cd /home/ubuntu/silai-saathi/backend && set -a && . ./.env && set +a && psql "$DATABASE_URL"
+
+# Take a backup before any schema change
+cd /home/ubuntu/silai-saathi/backend && set -a && . ./.env && set +a
+pg_dump "$DATABASE_URL" -Fc -f "/home/ubuntu/backups/silai_saathi_$(date +%Y%m%d_%H%M%S).dump"
+
+# Apply schema changes and restart the API
+cd /home/ubuntu/silai-saathi && git pull --ff-only origin main
+cd backend && psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/schema.sql
+npm ci && npm run build && sudo systemctl restart silai-saathi-api
+
+# Rebuild and publish the web admin
+cd ../web-admin && npm ci && npm run build
+sudo rm -rf /var/www/admin/assets && sudo cp -r dist/. /var/www/admin/
+
+# Health / status / TLS
+curl https://api.vcotstitchindustries.com/health
+systemctl status silai-saathi-api --no-pager
+sudo certbot renew --dry-run
+```
+
+> **Important:** do not `set -a; . backend/.env` in the same shell before running
+> `npm ci` in `web-admin` — `NODE_ENV=production` makes npm skip devDependencies
+> and `tsc` is then missing. Use a fresh shell or `unset NODE_ENV` first.
+
+**From Windows, publish code first:**
+
+```powershell
+cd F:\Employee-Management
+npm run check
+git add <files>; git commit -m "..."; git push origin main
+```
+
+Details on the legacy proxy, SSH key revocation, DNS and credentials are in
+sections 2–4 below.
 
 ## 2. Servers
 
