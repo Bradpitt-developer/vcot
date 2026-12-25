@@ -258,7 +258,7 @@ router.post(
       const inserted = await client.query<ProductionLotRow>(
         `INSERT INTO production_lots
            (manager_id, department, lot_number, meter, width, panel, remarks, quantity)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          RETURNING id, manager_id, department, lot_number,
                    meter::double precision AS meter,
                           width::double precision AS width,
