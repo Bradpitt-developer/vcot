@@ -157,6 +157,7 @@ export const liveDataSource: DataSource = {
         body: {
           employeeId: input.employeeId,
           operationId: input.operationId,
+          ...(input.foldingStatus ? { foldingStatus: input.foldingStatus } : {}),
         },
       },
     );

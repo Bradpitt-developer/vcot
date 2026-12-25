@@ -19,6 +19,7 @@ export type AdminAccount = { id: string; name: string; username: string; isActiv
 export type WorkEntry = {
   id: string; employeeName: string; managerName: string; operationName: string;
   lotNo: string; quantity: number; department: Department; createdAt: string;
+  foldingStatus?: "finished" | "unfinished" | null;
 };
 export type ProductionLot = {
   id: string; lotNo: string; department: Department; managerName: string;

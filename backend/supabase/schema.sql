@@ -148,7 +148,8 @@ CREATE TABLE IF NOT EXISTS public.work_entries (
 );
 
 ALTER TABLE public.work_entries
-  ADD COLUMN IF NOT EXISTS production_lot_id uuid;
+  ADD COLUMN IF NOT EXISTS production_lot_id uuid,
+  ADD COLUMN IF NOT EXISTS folding_status text;
 
 DO $$
 BEGIN
@@ -158,6 +159,13 @@ BEGIN
     ALTER TABLE public.work_entries
       ADD CONSTRAINT work_entries_production_lot_fkey
       FOREIGN KEY (production_lot_id) REFERENCES public.production_lots (id) ON DELETE RESTRICT;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'work_entries_folding_status_check'
+  ) THEN
+    ALTER TABLE public.work_entries
+      ADD CONSTRAINT work_entries_folding_status_check
+      CHECK (folding_status IS NULL OR folding_status IN ('finished', 'unfinished'));
   END IF;
 END
 $$;

@@ -1,5 +1,6 @@
 export type Department = "PETTICOAT" | "RMG";
 export type UserRole = "admin" | "manager";
+export type FoldingStatus = "finished" | "unfinished";
 
 export type SessionUser = {
   id: string;
@@ -68,6 +69,7 @@ export type WorkEntry = {
   quantity: number;
   department: Department;
   createdAt: string;
+  foldingStatus?: FoldingStatus | null;
 };
 
 export type LoginResult = {
@@ -264,6 +266,7 @@ export type DataSource = {
     lotId: string;
     employeeId: string;
     operationId: string;
+    foldingStatus?: FoldingStatus;
   }): Promise<ProductionLot>;
   managerEntries(limit?: number): Promise<WorkEntry[]>;
   createWorkEntry(input: CreateWorkEntryInput): Promise<WorkEntry>;

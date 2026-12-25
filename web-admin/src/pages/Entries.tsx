@@ -139,7 +139,12 @@ export default function Entries({ reportsOnly = false }: { reportsOnly?: boolean
             {entries.map((entry) => (
               <tr key={entry.id}>
                 <td><strong>{entry.employeeName}</strong></td>
-                <td>{entry.operationName}</td>
+                <td>
+                  {entry.operationName}
+                  {entry.foldingStatus === "unfinished" ? (
+                    <span className="pill unfinished" style={{ marginLeft: 8 }}>Unfinished</span>
+                  ) : null}
+                </td>
                 <td>{entry.lotNo}</td>
                 <td><span className={`pill ${entry.department.toLowerCase()}`}>{entry.department === "PETTICOAT" ? "Petticoat" : "RMG"}</span></td>
                 <td><strong>{entry.quantity}</strong></td>

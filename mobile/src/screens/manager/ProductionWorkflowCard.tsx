@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -22,7 +23,7 @@ import { SelectField, type SelectOption } from "../../components/SelectSheet";
 import { colors, radii, spacing } from "../../constants/theme";
 import { useToast } from "../../context/ToastContext";
 import { data } from "../../services/data";
-import type { ManagerHomeData, ProductionLot } from "../../types";
+import type { FoldingStatus, ManagerHomeData, ProductionLot } from "../../types";
 import { errorMessage } from "../../utils/format";
 
 type Props = {
@@ -54,6 +55,7 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
   const [panel, setPanel] = useState("");
   const [remarks, setRemarks] = useState("");
   const [quantity, setQuantity] = useState(1);
+  const [foldingStatus, setFoldingStatus] = useState<FoldingStatus | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const operationMap = useMemo(
@@ -121,6 +123,12 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
   const selectedOperation = operationId
     ? home.operations.find((operation) => operation.id === operationId)
     : undefined;
+
+  const isFoldingStep = selectedOperation?.name.toLowerCase() === "folding";
+
+  useEffect(() => {
+    setFoldingStatus(null);
+  }, [operationId, activeLot?.id]);
 
   useEffect(() => {
     if (
@@ -266,6 +274,11 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
       return;
     }
 
+    if (isFoldingStep && !foldingStatus) {
+      setLotError("Choose finished folding or unfinished folding.");
+      return;
+    }
+
     setSubmitting(true);
     setLotError(null);
 
@@ -274,11 +287,14 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
         lotId: activeLot.id,
         employeeId,
         operationId,
+        ...(isFoldingStep && foldingStatus ? { foldingStatus } : {}),
       });
 
       showToast(
         updated.status === "completed"
-          ? `Lot ${updated.lotNo} completed.`
+          ? foldingStatus === "unfinished"
+            ? `Lot ${updated.lotNo} completed with unfinished folding.`
+            : `Lot ${updated.lotNo} completed.`
           : `${selectedOperation?.name || "Step"} saved for lot ${updated.lotNo}.`,
         "success"
       );
@@ -422,6 +438,48 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
             icon={<UserRound size={17} color={colors.muted} strokeWidth={2} />}
           />
 
+          {isFoldingStep ? (
+            <View style={styles.foldingChoice}>
+              <FieldLabel label="Folding status" required />
+              <View style={styles.foldingOptions}>
+                {(
+                  [
+                    { value: "finished", label: "Finished folding", hint: "Folding fully done" },
+                    { value: "unfinished", label: "Unfinished folding", hint: "Mark as unfinished" },
+                  ] as const
+                ).map((option) => {
+                  const selected = foldingStatus === option.value;
+                  return (
+                    <Pressable
+                      key={option.value}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected }}
+                      onPress={() => {
+                        setFoldingStatus(option.value);
+                        setLotError(null);
+                      }}
+                      style={({ pressed }) => [
+                        styles.foldingOption,
+                        selected && styles.foldingOptionSelected,
+                        pressed && styles.foldingOptionPressed,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.foldingOptionLabel,
+                          selected && styles.foldingOptionLabelSelected,
+                        ]}
+                      >
+                        {option.label}
+                      </Text>
+                      <Text style={styles.foldingOptionHint}>{option.hint}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          ) : null}
+
           <PrimaryButton
             label={
               availableOperations.length > 0
@@ -433,7 +491,8 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
             disabled={
               !employeeId ||
               !operationId ||
-              availableOperations.length === 0
+              availableOperations.length === 0 ||
+              (isFoldingStep && !foldingStatus)
             }
           />
         </View>
@@ -720,5 +779,44 @@ const styles = StyleSheet.create({
   },
   columnField: {
     flex: 1,
+  },
+  foldingChoice: {
+    gap: spacing.sm,
+  },
+  foldingOptions: {
+    flexDirection: "row",
+    gap: spacing.sm,
+  },
+  foldingOption: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.sm,
+    gap: 3,
+  },
+  foldingOptionSelected: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
+  },
+  foldingOptionPressed: {
+    opacity: 0.75,
+  },
+  foldingOptionLabel: {
+    color: colors.ink,
+    fontSize: 12,
+    fontWeight: "800",
+    textAlign: "center",
+  },
+  foldingOptionLabelSelected: {
+    color: colors.primaryDark,
+  },
+  foldingOptionHint: {
+    color: colors.muted,
+    fontSize: 9.5,
+    fontWeight: "500",
+    textAlign: "center",
   },
 });

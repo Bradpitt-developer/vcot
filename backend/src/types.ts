@@ -2,6 +2,7 @@ export const DEPARTMENTS = ["PETTICOAT", "RMG"] as const;
 
 export type Department = (typeof DEPARTMENTS)[number];
 export type StaffRole = "admin" | "manager";
+export type FoldingStatus = "finished" | "unfinished";
 export type Timestamp = Date | string;
 
 /**
@@ -48,6 +49,7 @@ export interface WorkEntry {
   quantity: number;
   department: Department;
   createdAt: string;
+  foldingStatus: FoldingStatus | null;
 }
 
 export interface StaffUserRow {
@@ -146,6 +148,7 @@ export interface WorkEntryRow {
   quantity: number;
   department: Department;
   created_at: Timestamp;
+  folding_status: FoldingStatus | null;
 }
 
 export interface CountRow {

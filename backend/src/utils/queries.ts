@@ -10,7 +10,8 @@ export const ENTRY_SELECT = `
     w.lot_no,
     w.quantity,
     w.department,
-    w.created_at
+    w.created_at,
+    w.folding_status
   FROM work_entries w
   JOIN employees e ON e.id = w.employee_id
   JOIN staff_users m ON m.id = w.manager_id

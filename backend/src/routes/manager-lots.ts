@@ -348,6 +348,17 @@ router.post(
     const body = bodyOf(req);
     const employeeId = String(body.employeeId || "").trim();
     const operationId = String(body.operationId || "").trim();
+    const foldingStatusInput = body.foldingStatus;
+
+    if (
+      foldingStatusInput !== undefined &&
+      foldingStatusInput !== "finished" &&
+      foldingStatusInput !== "unfinished"
+    ) {
+      return res.status(400).json({
+        error: "Choose finished or unfinished folding.",
+      });
+    }
 
     if (!isUuid(lotId)) {
       return res.status(400).json({ error: "Invalid lot ID." });
@@ -476,10 +487,17 @@ router.post(
         });
       }
 
+      // Older mobile builds do not send foldingStatus; default them to "finished"
+      // so their Folding submissions keep working without a forced APK update.
+      const foldingStatus =
+        guidedName === "Folding"
+          ? (foldingStatusInput ?? "finished")
+          : null;
+
       await client.query(
         `INSERT INTO work_entries
-           (employee_id, manager_id, operation_id, department, lot_no, quantity, production_lot_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+           (employee_id, manager_id, operation_id, department, lot_no, quantity, production_lot_id, folding_status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
         [
           employee.id,
           scope.id,
@@ -488,6 +506,7 @@ router.post(
           lot.lot_number,
           lot.quantity,
           lot.id,
+          foldingStatus,
         ],
       );
 
@@ -539,6 +558,7 @@ router.post(
         newValue: activitySummary({
           "completed steps": newCompleted.join(", "),
           "work step": operation.name,
+          ...(foldingStatus ? { folding: foldingStatus } : {}),
           employee: employee.name,
           pcs: lot.quantity,
           status: updatedLot.status,

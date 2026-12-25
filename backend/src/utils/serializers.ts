@@ -78,6 +78,7 @@ export function toEntry(row: WorkEntryRow): WorkEntry {
     quantity: Number(row.quantity),
     department: row.department,
     createdAt: toIso(row.created_at),
+    foldingStatus: row.folding_status ?? null,
   };
 }
 

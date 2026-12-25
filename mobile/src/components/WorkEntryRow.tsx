@@ -31,7 +31,8 @@ export function WorkEntryRow({
             {entry.employeeName}
           </Text>
           <Text style={styles.operation} numberOfLines={1}>
-            {entry.operationName} · Lot {entry.lotNo}
+            {entry.operationName}
+            {entry.foldingStatus === "unfinished" ? " (unfinished)" : ""} · Lot {entry.lotNo}
           </Text>
         </View>
         <View style={styles.quantityWrap}>

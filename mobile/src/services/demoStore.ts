@@ -956,6 +956,10 @@ export const demoDataSource: DataSource = {
       quantity: lot.quantity,
       department,
       createdAt: now,
+      foldingStatus:
+        operation.name.toLowerCase() === "folding"
+          ? (input.foldingStatus ?? "finished")
+          : null,
     });
     await persist(db);
     return toDemoProductionLot(lot);

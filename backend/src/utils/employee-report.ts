@@ -46,6 +46,7 @@ type WorkEntryReportRow = {
   production_lot_id: string | null;
   production_status: "active" | "completed" | null;
   production_meter: number | null;
+  folding_status: "finished" | "unfinished" | null;
 };
 
 type ActiveLotRow = {
@@ -163,7 +164,8 @@ async function loadReportData(pool: Pool, input: EmployeeReportInput) {
             e.lot_no,
             e.production_lot_id,
             p.status AS production_status,
-            p.meter::double precision AS production_meter
+            p.meter::double precision AS production_meter,
+            e.folding_status
      FROM work_entries e
      JOIN employees emp ON emp.id = e.employee_id
      JOIN operations o ON o.id = e.operation_id
@@ -387,7 +389,11 @@ function setupCompletedSheet(
       let total = 0;
       rows.forEach((entry, entryIndex) => {
         const targetRow = row + entryIndex;
-        worksheet.getCell(targetRow, base + 2).value = entry.lot_no;
+        worksheet.getCell(targetRow, base + 2).value =
+          operation.name.toLowerCase() === "folding" &&
+          entry.folding_status === "unfinished"
+            ? `${entry.lot_no} (unfinished)`
+            : entry.lot_no;
         worksheet.getCell(targetRow, base + 3).value = Number(entry.quantity);
         total += Number(entry.quantity);
       });
