@@ -81,7 +81,6 @@ export type ProductionLot = {
   department: Department;
   lotNo: string;
   meter: number;
-  area: number;
   width: number;
   panel: number;
   remarks: string | null;
@@ -98,7 +97,6 @@ export type CreateProductionLotInput = {
   employeeId: string;
   lotNo: string;
   meter: number;
-  area?: number;
   width: number;
   panel: number;
   remarks?: string;

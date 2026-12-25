@@ -58,7 +58,6 @@ async function loadLotsWithProgress(department: string) {
   const lotResult = await pool.query<ProductionLotRow>(
     `SELECT id, manager_id, department, lot_number,
             meter::double precision AS meter,
-            area::double precision AS area,
             width::double precision AS width,
             panel::double precision AS panel,
             remarks, quantity, status, created_at, updated_at, completed_at
@@ -105,8 +104,7 @@ router.get(
     const lotResult = await pool.query<ProductionLotRow>(
       `SELECT id, manager_id, department, lot_number,
               meter::double precision AS meter,
-              area::double precision AS area,
-              width::double precision AS width,
+                width::double precision AS width,
               panel::double precision AS panel,
               remarks, quantity, status, created_at, updated_at, completed_at
        FROM production_lots
@@ -158,16 +156,12 @@ router.post(
     const employeeId = String(body.employeeId || "").trim();
     const lotNumber = cleanText(body.lotNo);
     const meter = numericInput(body.meter);
-    const area =
-      body.area === undefined || body.area === null || body.area === ""
-        ? 0
-        : numericInput(body.area);
     const width = numericInput(body.width);
     const panel = numericInput(body.panel);
     const remarks = cleanText(body.remarks);
     const quantity = Number(body.quantity);
 
-    for (const [label, value] of Object.entries({ meter, area, width, panel })) {
+    for (const [label, value] of Object.entries({ meter, width, panel })) {
       if (!Number.isFinite(value) || value < 0) {
         return res.status(400).json({
           error: `${label.charAt(0).toUpperCase() + label.slice(1)} must be zero or a positive number.`,
@@ -263,12 +257,11 @@ router.post(
 
       const inserted = await client.query<ProductionLotRow>(
         `INSERT INTO production_lots
-           (manager_id, department, lot_number, meter, area, width, panel, remarks, quantity)
+           (manager_id, department, lot_number, meter, width, panel, remarks, quantity)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          RETURNING id, manager_id, department, lot_number,
                    meter::double precision AS meter,
-                   area::double precision AS area,
-                   width::double precision AS width,
+                          width::double precision AS width,
                    panel::double precision AS panel,
                    remarks, quantity, status, created_at, updated_at, completed_at`,
         [
@@ -276,7 +269,6 @@ router.post(
           scope.department,
           lotNumber,
           meter,
-          area,
           width,
           panel,
           remarks || null,
@@ -374,8 +366,7 @@ router.post(
       const lotResult = await client.query<ProductionLotRow>(
         `SELECT id, manager_id, department, lot_number,
                 meter::double precision AS meter,
-                area::double precision AS area,
-                width::double precision AS width,
+                    width::double precision AS width,
                 panel::double precision AS panel,
                 remarks, quantity, status, created_at, updated_at, completed_at
          FROM production_lots
@@ -513,8 +504,7 @@ router.post(
            WHERE id = $1
            RETURNING id, manager_id, department, lot_number,
                      meter::double precision AS meter,
-                     area::double precision AS area,
-                     width::double precision AS width,
+                              width::double precision AS width,
                      panel::double precision AS panel,
                      remarks, quantity, status, created_at, updated_at, completed_at`,
           [lot.id],
@@ -527,8 +517,7 @@ router.post(
            WHERE id = $1
            RETURNING id, manager_id, department, lot_number,
                      meter::double precision AS meter,
-                     area::double precision AS area,
-                     width::double precision AS width,
+                              width::double precision AS width,
                      panel::double precision AS panel,
                      remarks, quantity, status, created_at, updated_at, completed_at`,
           [lot.id],

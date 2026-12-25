@@ -824,7 +824,6 @@ export const demoDataSource: DataSource = {
     }
 
     const meter = Number(input.meter);
-    const area = 0;
     const width = Number(input.width);
     const panel = Number(input.panel);
     const quantity = validateQuantity(input.quantity);
@@ -847,7 +846,6 @@ export const demoDataSource: DataSource = {
       department,
       lotNo,
       meter,
-      area,
       width,
       panel,
       remarks: typeof input.remarks === "string" ? input.remarks.trim() || null : null,

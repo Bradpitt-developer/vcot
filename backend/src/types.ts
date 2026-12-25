@@ -93,7 +93,6 @@ export interface ProductionLot {
   department: Department;
   lotNo: string;
   meter: number;
-  area: number;
   width: number;
   panel: number;
   remarks: string | null;
@@ -126,7 +125,6 @@ export interface ProductionLotRow {
   department: Department;
   lot_number: string;
   meter: number;
-  area: number;
   width: number;
   panel: number;
   remarks: string | null;

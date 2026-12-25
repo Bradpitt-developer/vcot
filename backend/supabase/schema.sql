@@ -97,7 +97,6 @@ CREATE TABLE IF NOT EXISTS public.production_lots (
   department text NOT NULL CHECK (department IN ('PETTICOAT', 'RMG')),
   lot_number text NOT NULL CHECK (char_length(trim(lot_number)) BETWEEN 1 AND 40),
   meter numeric(12, 3) NOT NULL CHECK (meter >= 0),
-  area numeric(12, 3) NOT NULL CHECK (area >= 0),
   width numeric(12, 3) NOT NULL CHECK (width >= 0),
   panel numeric(12, 3) NOT NULL CHECK (panel >= 0),
   remarks text CHECK (remarks IS NULL OR char_length(trim(remarks)) <= 300),
@@ -110,9 +109,9 @@ CREATE TABLE IF NOT EXISTS public.production_lots (
     FOREIGN KEY (manager_id) REFERENCES public.staff_users (id) ON DELETE RESTRICT
 );
 
--- Area is no longer entered in the production workflow; keep historical values.
+-- Area measurement is no longer recorded anywhere.
 ALTER TABLE public.production_lots
-  ALTER COLUMN area SET DEFAULT 0;
+  DROP COLUMN IF EXISTS area;
 
 CREATE UNIQUE INDEX IF NOT EXISTS production_lots_active_lot_unique
   ON public.production_lots (department, lower(lot_number))

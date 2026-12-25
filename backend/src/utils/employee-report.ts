@@ -53,7 +53,6 @@ type ActiveLotRow = {
   department: Department;
   lot_number: string;
   meter: number;
-  area: number;
   width: number;
   panel: number;
   remarks: string | null;
@@ -196,7 +195,6 @@ async function loadReportData(pool: Pool, input: EmployeeReportInput) {
             department,
             lot_number,
             meter::double precision AS meter,
-            area::double precision AS area,
             width::double precision AS width,
             panel::double precision AS panel,
             remarks,

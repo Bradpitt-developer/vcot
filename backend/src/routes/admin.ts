@@ -1182,7 +1182,6 @@ router.get(
     const { rows } = await pool.query<AdminProductionLotRow>(
       `SELECT p.id, p.manager_id, p.department, p.lot_number,
               p.meter::double precision AS meter,
-              p.area::double precision AS area,
               p.width::double precision AS width,
               p.panel::double precision AS panel,
               p.remarks, p.quantity, p.status, p.created_at, p.updated_at, p.completed_at,
@@ -1344,8 +1343,7 @@ router.patch(
       const updated = await client.query<AdminProductionLotRow>(
         `SELECT p.id, p.manager_id, p.department, p.lot_number,
                 p.meter::double precision AS meter,
-                p.area::double precision AS area,
-                p.width::double precision AS width,
+                  p.width::double precision AS width,
                 p.panel::double precision AS panel,
                 p.remarks, p.quantity, p.status, p.created_at, p.updated_at, p.completed_at,
                 s.name AS manager_name,

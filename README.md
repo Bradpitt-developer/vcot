@@ -18,7 +18,7 @@ short forms, clear section colours, and no unnecessary settings.
 2. Choose **Petticoat** or **RMG**.
 3. Sign in with the login ID and password created by the admin.
 4. Petticoat managers use the guided lot workflow. Start a lot in **Cutting**
-   with employee, meter, area, width, panel, remarks, lot number, and quantity.
+   with employee, meter, width, panel, remarks, lot number, and quantity.
    Continue the same lot through Interlock, Kamarpatti/Bottom/Dori/Nada in any
    order, Dhoka, and Folding. The quantity carries automatically.
 5. RMG managers use **Add work**: choose an employee, operation, lot number,

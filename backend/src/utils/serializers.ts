@@ -93,7 +93,6 @@ export function toProductionLot(
     department: row.department,
     lotNo: row.lot_number,
     meter: Number(row.meter),
-    area: Number(row.area),
     width: Number(row.width),
     panel: Number(row.panel),
     remarks: row.remarks,
