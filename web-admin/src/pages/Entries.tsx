@@ -93,6 +93,23 @@ export default function Entries({ reportsOnly = false }: { reportsOnly?: boolean
   }
 
   async function download() {
+    if (!from || !to) {
+      setError("Choose the From and To dates.");
+      return;
+    }
+    if (from > to) {
+      setError("The start date cannot be after the end date.");
+      return;
+    }
+    if (to > today()) {
+      setError("Reports cannot be generated for future dates.");
+      return;
+    }
+    const inclusiveDays = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000 + 1;
+    if (inclusiveDays > 31) {
+      setError("The selected report period cannot exceed 31 calendar days.");
+      return;
+    }
     setDownloading(true);
     setError("");
     try {
@@ -187,8 +204,8 @@ export default function Entries({ reportsOnly = false }: { reportsOnly?: boolean
         {error ? <div className="error">{error}</div> : null}
         {reportTab === "production" ? (
           <div className="card" style={{ maxWidth: 620 }}>
-            <div className="field"><label>From (YYYY-MM-DD)</label><input value={from} onChange={(e) => setFrom(e.target.value)} /></div>
-            <div className="field"><label>To (YYYY-MM-DD)</label><input value={to} onChange={(e) => setTo(e.target.value)} /></div>
+            <div className="field"><label>From date</label><input type="date" value={from} max={today()} onChange={(e) => setFrom(e.target.value)} /></div>
+            <div className="field"><label>To date</label><input type="date" value={to} max={today()} onChange={(e) => setTo(e.target.value)} /></div>
             <div className="field"><label>Section</label>
               <select value={reportDepartment} onChange={(e) => setReportDepartment(e.target.value as Department | "ALL")}>
                 <option value="ALL">All sections</option><option value="PETTICOAT">Petticoat</option><option value="RMG">RMG</option>
@@ -200,7 +217,7 @@ export default function Entries({ reportsOnly = false }: { reportsOnly?: boolean
               </select>
             </div>
             <button className="btn" onClick={() => void download()} disabled={downloading}>{downloading ? "Preparing…" : "Download Excel report"}</button>
-            <p className="hint" style={{ marginTop: 14 }}>The report contains one sheet per operation, matching the app's report format.</p>
+            <p className="hint" style={{ marginTop: 14 }}>Choose dates from the calendar (up to 31 calendar days, no future dates). Completed reports include work entries from completed lots; Uncompleted reports show active lots and their step progress. One sheet per operation, matching the app's report format.</p>
           </div>
         ) : reportTab === "transport" ? (
           <div className="card" style={{ maxWidth: 620 }}>
