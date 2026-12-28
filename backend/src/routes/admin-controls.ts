@@ -56,6 +56,12 @@ async function resolveWorkStep(
   if (step.toLowerCase() === "transport") {
     return { workStep: "Transport", lotNo: null };
   }
+  if (step.toLowerCase() === "grn") {
+    return { workStep: "GRN", lotNo: null };
+  }
+  if (step.toLowerCase() === "gss") {
+    return { workStep: "GSS", lotNo: null };
+  }
   const operationResult = await pool.query<{ name: string }>(
     `SELECT name FROM public.operations
      WHERE department = $1 AND is_active = true AND lower(name) = lower($2)

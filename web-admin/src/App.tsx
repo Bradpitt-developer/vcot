@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { NavLink, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import {
-  ClipboardCheck, ClipboardList, FileSpreadsheet, History, LayoutDashboard,
-  LogOut, LockKeyhole, ShieldCheck, Truck, UsersRound,
+  ClipboardCheck, ClipboardList, FileCheck, FileSpreadsheet, History, LayoutDashboard,
+  LogOut, LockKeyhole, PackageCheck, ShieldCheck, Truck, UsersRound,
 } from "lucide-react";
 import { api, getToken, setToken, type SessionUser } from "./api";
+import Gss from "./pages/Gss";
+import Grn from "./pages/Grn";
 import Dashboard from "./pages/Dashboard";
 import People from "./pages/People";
 import Entries from "./pages/Entries";
@@ -66,6 +68,8 @@ const nav = [
   { to: "/people", label: "People", icon: UsersRound },
   { to: "/entries", label: "Work entries", icon: ClipboardList },
   { to: "/reports", label: "Reports", icon: FileSpreadsheet },
+  { to: "/grn", label: "GRN", icon: PackageCheck },
+  { to: "/gss", label: "GSS", icon: FileCheck },
   { to: "/transport", label: "Transport names", icon: Truck },
   { to: "/assignments", label: "Assignments", icon: ClipboardCheck },
   { to: "/activity", label: "Activity history", icon: History },
@@ -119,6 +123,8 @@ export default function App() {
             <Route path="/people" element={<People />} />
             <Route path="/entries" element={<Entries />} />
             <Route path="/reports" element={<Entries reportsOnly />} />
+            <Route path="/grn" element={<Grn />} />
+            <Route path="/gss" element={<Gss />} />
             <Route path="/transport" element={<TransportNames />} />
             <Route path="/assignments" element={<Assignments />} />
             <Route path="/activity" element={<Activity />} />

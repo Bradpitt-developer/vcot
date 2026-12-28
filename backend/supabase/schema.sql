@@ -347,6 +347,204 @@ CREATE TRIGGER activity_log_immutable
   FOR EACH ROW EXECUTE FUNCTION public.prevent_activity_log_mutation();
 
 -- ---------------------------------------------------------------------------
+-- GRN (Goods Receipt Note) settings, item master, notes, bales and shades
+-- ---------------------------------------------------------------------------
+
+CREATE SEQUENCE IF NOT EXISTS public.grn_serial_seq START WITH 1;
+
+CREATE TABLE IF NOT EXISTS public.grn_settings (
+  id boolean PRIMARY KEY DEFAULT true CHECK (id),
+  prefix text NOT NULL DEFAULT 'GRN'
+    CHECK (char_length(trim(prefix)) BETWEEN 1 AND 12 AND prefix ~ '^[A-Za-z0-9/-]+$'),
+  financial_year text NOT NULL DEFAULT '26/27'
+    CHECK (char_length(trim(financial_year)) BETWEEN 2 AND 20),
+  valid_until_month text NOT NULL DEFAULT '2027-03'
+    CHECK (valid_until_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+  updated_by uuid REFERENCES public.staff_users (id) ON DELETE RESTRICT,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+INSERT INTO public.grn_settings (id, prefix, financial_year, valid_until_month)
+VALUES (true, 'GRN', '26/27', '2027-03')
+ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS public.grn_items (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL CHECK (char_length(trim(name)) BETWEEN 2 AND 120),
+  item_code text NOT NULL CHECK (item_code ~ '^[A-Za-z0-9]{2,40}$'),
+  unit_of_measure text NOT NULL CHECK (char_length(trim(unit_of_measure)) BETWEEN 1 AND 40),
+  alternate_unit text
+    CHECK (alternate_unit IS NULL OR char_length(trim(alternate_unit)) BETWEEN 1 AND 40),
+  is_active boolean NOT NULL DEFAULT true,
+  created_by uuid NOT NULL REFERENCES public.staff_users (id) ON DELETE RESTRICT,
+  updated_by uuid REFERENCES public.staff_users (id) ON DELETE RESTRICT,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS grn_items_code_unique
+  ON public.grn_items (upper(trim(item_code)));
+CREATE INDEX IF NOT EXISTS grn_items_active_idx
+  ON public.grn_items (is_active, name);
+
+CREATE TABLE IF NOT EXISTS public.grns (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  serial_no integer NOT NULL UNIQUE DEFAULT nextval('public.grn_serial_seq'),
+  grn_no text NOT NULL UNIQUE,
+  prefix text NOT NULL,
+  financial_year text NOT NULL,
+  grn_date date NOT NULL,
+  department text NOT NULL CHECK (department IN ('PETTICOAT', 'RMG')),
+  manager_id uuid NOT NULL REFERENCES public.staff_users (id) ON DELETE RESTRICT,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'cancelled')),
+  edit_reason text CHECK (edit_reason IS NULL OR char_length(trim(edit_reason)) BETWEEN 2 AND 300),
+  cancel_reason text CHECK (cancel_reason IS NULL OR char_length(trim(cancel_reason)) BETWEEN 2 AND 300),
+  cancelled_by uuid REFERENCES public.staff_users (id) ON DELETE RESTRICT,
+  cancelled_at timestamptz,
+  created_by uuid NOT NULL REFERENCES public.staff_users (id) ON DELETE RESTRICT,
+  updated_by uuid REFERENCES public.staff_users (id) ON DELETE RESTRICT,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS grns_date_idx
+  ON public.grns (grn_date DESC, serial_no DESC);
+CREATE INDEX IF NOT EXISTS grns_manager_idx
+  ON public.grns (manager_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS grns_department_status_idx
+  ON public.grns (department, status);
+
+CREATE TABLE IF NOT EXISTS public.grn_bales (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  grn_id uuid NOT NULL REFERENCES public.grns (id) ON DELETE CASCADE,
+  lr_no char(15) NOT NULL CHECK (lr_no ~ '^[0-9]{15}$'),
+  bale_no text NOT NULL CHECK (bale_no ~ '^[0-9]{1,6}$'),
+  transport_name text NOT NULL,
+  item_id uuid NOT NULL REFERENCES public.grn_items (id) ON DELETE RESTRICT,
+  unit text NOT NULL CHECK (char_length(trim(unit)) BETWEEN 1 AND 40),
+  cancelled boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS grn_bales_active_unique
+  ON public.grn_bales (lr_no, bale_no) WHERE cancelled = false;
+CREATE INDEX IF NOT EXISTS grn_bales_grn_idx
+  ON public.grn_bales (grn_id);
+CREATE INDEX IF NOT EXISTS grn_bales_bale_idx
+  ON public.grn_bales (bale_no);
+
+CREATE TABLE IF NOT EXISTS public.grn_shades (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  grn_bale_id uuid NOT NULL REFERENCES public.grn_bales (id) ON DELETE CASCADE,
+  shade_no text NOT NULL CHECK (shade_no ~ '^[0-9]{3}$'),
+  item_code text NOT NULL,
+  quantity numeric(12,4) NOT NULL CHECK (quantity > 0),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS grn_shades_bale_shade_unique
+  ON public.grn_shades (grn_bale_id, shade_no);
+CREATE INDEX IF NOT EXISTS grn_shades_bale_idx
+  ON public.grn_shades (grn_bale_id);
+
+-- ---------------------------------------------------------------------------
+-- GSS (Goods Stitching/Stock Summary) settings, lot series, allocations, notes
+-- ---------------------------------------------------------------------------
+
+CREATE SEQUENCE IF NOT EXISTS public.gss_serial_seq START WITH 1;
+
+CREATE TABLE IF NOT EXISTS public.gss_settings (
+  id boolean PRIMARY KEY DEFAULT true CHECK (id),
+  financial_year text NOT NULL DEFAULT '26/27'
+    CHECK (char_length(trim(financial_year)) BETWEEN 2 AND 20),
+  valid_until_month text NOT NULL DEFAULT '2027-03'
+    CHECK (valid_until_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+  updated_by uuid REFERENCES public.staff_users (id) ON DELETE RESTRICT,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+INSERT INTO public.gss_settings (id, financial_year, valid_until_month)
+VALUES (true, '26/27', '2027-03')
+ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS public.gss_lot_series (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  base_number integer NOT NULL UNIQUE
+    CHECK (base_number >= 1000 AND base_number <= 900000 AND base_number % 1000 = 0),
+  is_active boolean NOT NULL DEFAULT true,
+  created_by uuid NOT NULL REFERENCES public.staff_users (id) ON DELETE RESTRICT,
+  updated_by uuid REFERENCES public.staff_users (id) ON DELETE RESTRICT,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.gss (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  serial_no integer NOT NULL UNIQUE DEFAULT nextval('public.gss_serial_seq'),
+  gss_no text NOT NULL UNIQUE,
+  financial_year text NOT NULL,
+  gss_date date NOT NULL,
+  department text NOT NULL CHECK (department IN ('PETTICOAT', 'RMG')),
+  manager_id uuid NOT NULL REFERENCES public.staff_users (id) ON DELETE RESTRICT,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'cancelled')),
+  edit_reason text CHECK (edit_reason IS NULL OR char_length(trim(edit_reason)) BETWEEN 2 AND 300),
+  cancel_reason text CHECK (cancel_reason IS NULL OR char_length(trim(cancel_reason)) BETWEEN 2 AND 300),
+  cancelled_by uuid REFERENCES public.staff_users (id) ON DELETE RESTRICT,
+  cancelled_at timestamptz,
+  created_by uuid NOT NULL REFERENCES public.staff_users (id) ON DELETE RESTRICT,
+  updated_by uuid REFERENCES public.staff_users (id) ON DELETE RESTRICT,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS gss_date_idx
+  ON public.gss (gss_date DESC, serial_no DESC);
+CREATE INDEX IF NOT EXISTS gss_manager_idx
+  ON public.gss (manager_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS gss_department_status_idx
+  ON public.gss (department, status);
+
+CREATE TABLE IF NOT EXISTS public.gss_lot_allocations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  series_id uuid NOT NULL REFERENCES public.gss_lot_series (id) ON DELETE RESTRICT,
+  lot_number text NOT NULL UNIQUE CHECK (char_length(trim(lot_number)) BETWEEN 1 AND 40),
+  gss_id uuid NOT NULL REFERENCES public.gss (id) ON DELETE RESTRICT,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS gss_lot_allocations_series_idx
+  ON public.gss_lot_allocations (series_id);
+CREATE INDEX IF NOT EXISTS gss_lot_allocations_gss_idx
+  ON public.gss_lot_allocations (gss_id);
+
+CREATE TABLE IF NOT EXISTS public.gss_rows (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  gss_id uuid NOT NULL REFERENCES public.gss (id) ON DELETE CASCADE,
+  grn_shade_id uuid NOT NULL REFERENCES public.grn_shades (id) ON DELETE RESTRICT,
+  grn_no text NOT NULL,
+  bale_no text NOT NULL,
+  item_code text NOT NULL,
+  shade_no text NOT NULL CHECK (shade_no ~ '^[0-9]{3}$'),
+  meter numeric(12,4) NOT NULL CHECK (meter > 0),
+  lot_number text NOT NULL UNIQUE,
+  series_id uuid NOT NULL REFERENCES public.gss_lot_series (id) ON DELETE RESTRICT,
+  cancelled boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS gss_rows_active_grn_shade_unique
+  ON public.gss_rows (grn_shade_id) WHERE cancelled = false;
+CREATE INDEX IF NOT EXISTS gss_rows_gss_idx
+  ON public.gss_rows (gss_id);
+CREATE INDEX IF NOT EXISTS gss_rows_item_shade_idx
+  ON public.gss_rows (item_code, shade_no);
+
+-- ---------------------------------------------------------------------------
 -- Updated-at trigger
 -- ---------------------------------------------------------------------------
 
@@ -400,6 +598,51 @@ CREATE TRIGGER manager_assignments_set_updated_at
   BEFORE UPDATE ON public.manager_assignments
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
+DROP TRIGGER IF EXISTS grn_settings_set_updated_at ON public.grn_settings;
+CREATE TRIGGER grn_settings_set_updated_at
+  BEFORE UPDATE ON public.grn_settings
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS grn_items_set_updated_at ON public.grn_items;
+CREATE TRIGGER grn_items_set_updated_at
+  BEFORE UPDATE ON public.grn_items
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS grns_set_updated_at ON public.grns;
+CREATE TRIGGER grns_set_updated_at
+  BEFORE UPDATE ON public.grns
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS grn_bales_set_updated_at ON public.grn_bales;
+CREATE TRIGGER grn_bales_set_updated_at
+  BEFORE UPDATE ON public.grn_bales
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS grn_shades_set_updated_at ON public.grn_shades;
+CREATE TRIGGER grn_shades_set_updated_at
+  BEFORE UPDATE ON public.grn_shades
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS gss_settings_set_updated_at ON public.gss_settings;
+CREATE TRIGGER gss_settings_set_updated_at
+  BEFORE UPDATE ON public.gss_settings
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS gss_lot_series_set_updated_at ON public.gss_lot_series;
+CREATE TRIGGER gss_lot_series_set_updated_at
+  BEFORE UPDATE ON public.gss_lot_series
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS gss_set_updated_at ON public.gss;
+CREATE TRIGGER gss_set_updated_at
+  BEFORE UPDATE ON public.gss
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS gss_rows_set_updated_at ON public.gss_rows;
+CREATE TRIGGER gss_rows_set_updated_at
+  BEFORE UPDATE ON public.gss_rows
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
 -- ---------------------------------------------------------------------------
 -- Lock down direct API access. The Express server uses the database owner
 -- connection, which bypasses RLS. No policies are intentionally created.
@@ -416,6 +659,16 @@ ALTER TABLE public.transport_sheets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.transport_entries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.manager_assignments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.activity_log ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.grn_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.grn_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.grns ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.grn_bales ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.grn_shades ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.gss_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.gss_lot_series ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.gss ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.gss_lot_allocations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.gss_rows ENABLE ROW LEVEL SECURITY;
 
 COMMENT ON TABLE public.staff_users IS 'Admin and Petticoat/RMG manager login accounts.';
 COMMENT ON TABLE public.employees IS 'Employees shown in the manager work-entry dropdown.';
@@ -428,3 +681,13 @@ COMMENT ON TABLE public.transport_sheets IS 'Manager transport sheets with an au
 COMMENT ON TABLE public.transport_entries IS 'Per-sheet LR/NAG/bale entries; bale count and Claimed/Unclaimed status are derived.';
 COMMENT ON TABLE public.manager_assignments IS 'Admin-assigned (work step, optional lot number) permissions for managers.';
 COMMENT ON TABLE public.activity_log IS 'Append-only audit of creates, edits, deletes and assignments by admins and managers.';
+COMMENT ON TABLE public.grn_settings IS 'Admin-controlled GRN prefix, financial year label and validity month.';
+COMMENT ON TABLE public.grn_items IS 'Item master with unique alphanumeric item code and optional alternate unit.';
+COMMENT ON TABLE public.grns IS 'Goods Receipt Notes with automatic unique serial; never deleted or renumbered.';
+COMMENT ON TABLE public.grn_bales IS 'Bales received on a GRN, linked to a transport LR No.; cancelled bales may be re-received.';
+COMMENT ON TABLE public.grn_shades IS 'Per-bale shade rows with automatic 001+ shade numbers and 4-decimal quantities.';
+COMMENT ON TABLE public.gss_settings IS 'Admin-controlled GSS financial year label and validity month.';
+COMMENT ON TABLE public.gss_lot_series IS 'Admin-created 1000-block lot number series (base+1 through base+999).';
+COMMENT ON TABLE public.gss IS 'Goods Stitching/Stock Summary notes with automatic unique serial; never deleted or renumbered.';
+COMMENT ON TABLE public.gss_lot_allocations IS 'Permanent record of every lot number issued to a GSS, so numbers are never reused.';
+COMMENT ON TABLE public.gss_rows IS 'GSS rows linked to a GRN shade entry, with read-only meter and unique allocated lot number.';

@@ -281,3 +281,263 @@ export interface ActivityRow {
   old_value: string | null;
   new_value: string | null;
 }
+
+export interface GrnSettings {
+  prefix: string;
+  financialYear: string;
+  validUntilMonth: string;
+  updatedAt: string;
+  updatedByName: string | null;
+}
+
+export interface GrnSettingsRow {
+  prefix: string;
+  financial_year: string;
+  valid_until_month: string;
+  updated_at: Timestamp;
+  updated_by_name: string | null;
+}
+
+export interface GrnItem {
+  id: string;
+  name: string;
+  itemCode: string;
+  unitOfMeasure: string;
+  alternateUnit: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GrnItemRow {
+  id: string;
+  name: string;
+  item_code: string;
+  unit_of_measure: string;
+  alternate_unit: string | null;
+  is_active: boolean;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface GrnShade {
+  id: string;
+  grnBaleId: string;
+  shadeNo: string;
+  itemCode: string;
+  quantity: number;
+}
+
+export interface GrnShadeRow {
+  id: string;
+  grn_bale_id: string;
+  shade_no: string;
+  item_code: string;
+  quantity: number | string;
+}
+
+export interface GrnBale {
+  id: string;
+  grnId: string;
+  lrNo: string;
+  baleNo: string;
+  transportName: string;
+  itemId: string;
+  itemName: string;
+  itemCode: string;
+  unit: string;
+  cancelled: boolean;
+  shades: GrnShade[];
+}
+
+export interface GrnBaleRow {
+  id: string;
+  grn_id: string;
+  lr_no: string;
+  bale_no: string;
+  transport_name: string;
+  item_id: string;
+  item_name: string;
+  item_code: string;
+  unit: string;
+  cancelled: boolean;
+}
+
+export interface Grn {
+  id: string;
+  serialNo: number;
+  grnNo: string;
+  prefix: string;
+  financialYear: string;
+  grnDate: string;
+  department: Department;
+  managerId: string;
+  managerName: string;
+  status: "active" | "cancelled";
+  editReason: string | null;
+  cancelReason: string | null;
+  cancelledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  baleCount: number;
+}
+
+export interface GrnDetail extends Grn {
+  bales: GrnBale[];
+}
+
+export interface GrnRow {
+  id: string;
+  serial_no: number;
+  grn_no: string;
+  prefix: string;
+  financial_year: string;
+  grn_date: Date | string;
+  department: Department;
+  manager_id: string;
+  manager_name: string;
+  status: "active" | "cancelled";
+  edit_reason: string | null;
+  cancel_reason: string | null;
+  cancelled_at: Timestamp | null;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+  bale_count: number | string;
+}
+
+export interface GrnReportRow {
+  slNo: number;
+  grnNo: string;
+  grnDate: string;
+  lrNo: string;
+  transportName: string;
+  baleNo: string;
+  itemName: string;
+  itemCode: string;
+  shadeNo: string;
+  quantity: number;
+  unit: string;
+}
+
+export interface GssSettings {
+  financialYear: string;
+  validUntilMonth: string;
+  updatedAt: string;
+  updatedByName: string | null;
+}
+
+export interface GssSettingsRow {
+  financial_year: string;
+  valid_until_month: string;
+  updated_at: Timestamp;
+  updated_by_name: string | null;
+}
+
+export interface GssLotSeries {
+  id: string;
+  baseNumber: number;
+  isActive: boolean;
+  allocatedCount: number;
+  nextLotNumber: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GssLotSeriesRow {
+  id: string;
+  base_number: number;
+  is_active: boolean;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+  allocated_count: number | string;
+}
+
+export interface Gss {
+  id: string;
+  serialNo: number;
+  gssNo: string;
+  financialYear: string;
+  gssDate: string;
+  department: Department;
+  managerId: string;
+  managerName: string;
+  status: "active" | "cancelled";
+  editReason: string | null;
+  cancelReason: string | null;
+  cancelledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  rowCount: number;
+  totalMeters: number;
+}
+
+export interface GssEntry {
+  id: string;
+  gssId: string;
+  grnShadeId: string;
+  grnNo: string;
+  baleNo: string;
+  itemCode: string;
+  shadeNo: string;
+  meter: number;
+  lotNumber: string;
+  seriesId: string;
+  cancelled: boolean;
+}
+
+export interface GssDetail extends Gss {
+  rows: GssEntry[];
+}
+
+export interface GssRow {
+  id: string;
+  serial_no: number;
+  gss_no: string;
+  financial_year: string;
+  gss_date: Date | string;
+  department: Department;
+  manager_id: string;
+  manager_name: string;
+  status: "active" | "cancelled";
+  edit_reason: string | null;
+  cancel_reason: string | null;
+  cancelled_at: Timestamp | null;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+  row_count: number | string;
+  total_meters: number | string;
+}
+
+export interface GssEntryRow {
+  id: string;
+  gss_id: string;
+  grn_shade_id: string;
+  grn_no: string;
+  bale_no: string;
+  item_code: string;
+  shade_no: string;
+  meter: number | string;
+  lot_number: string;
+  series_id: string;
+  cancelled: boolean;
+}
+
+export interface GssMeterOption {
+  grnShadeId: string;
+  grnNo: string;
+  baleNo: string;
+  itemCode: string;
+  shadeNo: string;
+  meter: number;
+  unit: string;
+}
+
+export interface GssReportRow {
+  slNo: number;
+  gssNo: string;
+  gssDate: string;
+  lotNumber: string;
+  itemCode: string;
+  shadeNo: string;
+  meter: number;
+}

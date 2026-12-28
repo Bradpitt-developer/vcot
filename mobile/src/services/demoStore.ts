@@ -5,6 +5,16 @@ import type {
   DataSource,
   Department,
   Employee,
+  GrnBaleInput,
+  GrnBaleOption,
+  GrnConfig,
+  GrnDetail,
+  GrnItem,
+  Gss,
+  GssConfig,
+  GssDetail,
+  GssLotSeries,
+  GssMeterOption,
   LoginResult,
   Manager,
   ManagerAssignment,
@@ -39,9 +49,20 @@ type DemoDatabase = {
   assignments?: ManagerAssignment[];
   transportNames?: TransportName[];
   transportSheets?: TransportSheet[];
+  grns?: GrnDetail[];
+  grnItems?: GrnItem[];
+  grnNextSerial?: number;
+  gss?: GssDetail[];
+  gssNextSerial?: number;
+  gssSeries?: GssLotSeries[];
+  gssAllocations?: string[];
 };
 
 const DEFAULT_TRANSPORT_NAMES = ["VRL Logistics", "Delhivery", "Safe Express"];
+const DEFAULT_GRN_ITEMS: Omit<GrnItem, "createdAt" | "updatedAt">[] = [
+  { id: "demo_grn_item_1", name: "Cotton Fabric", itemCode: "AB102", unitOfMeasure: "Mtrs", alternateUnit: "Dozen", isActive: true },
+  { id: "demo_grn_item_2", name: "Elastic Band", itemCode: "EB201", unitOfMeasure: "Mtrs", alternateUnit: null, isActive: true },
+];
 
 function demoAssignments(db: DemoDatabase): ManagerAssignment[] {
   if (Array.isArray(db.assignments)) return db.assignments;
@@ -69,6 +90,28 @@ function demoAssignments(db: DemoDatabase): ManagerAssignment[] {
         managerUsername: user.username,
         department: user.department as Department,
         workStep: "Transport",
+        lotNo: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: `demo_assign_${user.id}_grn`,
+        managerId: user.id,
+        managerName: user.name,
+        managerUsername: user.username,
+        department: user.department as Department,
+        workStep: "GRN",
+        lotNo: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: `demo_assign_${user.id}_gss`,
+        managerId: user.id,
+        managerName: user.name,
+        managerUsername: user.username,
+        department: user.department as Department,
+        workStep: "GSS",
         lotNo: null,
         createdAt: now,
         updatedAt: now,
@@ -1549,7 +1592,376 @@ export const demoDataSource: DataSource = {
     await persist(db);
     return sheet;
   },
+
+  async grnConfig() {
+    const db = await getDatabase();
+    requireManager(db);
+    const items = demoGrnItems(db);
+    const serial = db.grnNextSerial ?? 1;
+    return {
+      prefix: "GRN",
+      financialYear: "26/27",
+      validUntilMonth: "2027-03",
+      expired: false,
+      grnNo: `GRN/26/27/${String(serial).padStart(4, "0")}`,
+      date: dateKeyInTimeZone(new Date()),
+      items,
+    };
+  },
+
+  async grnBaleOptions(baleNo: string) {
+    const db = await getDatabase();
+    requireManager(db);
+    return demoGrnBaleOptions(db, baleNo);
+  },
+
+  async grns(limit = 20) {
+    const db = await getDatabase();
+    const manager = requireManager(db);
+    return (db.grns ?? [])
+      .filter((grn) => grn.managerId === manager.id)
+      .sort((a, b) => b.serialNo - a.serialNo)
+      .slice(0, limit);
+  },
+
+  async createGrn(baleInputs: GrnBaleInput[]) {
+    const db = await getDatabase();
+    const manager = requireManager(db);
+    const department = manager.department as Department;
+
+    if (!allowsDemoStepAndLot(db, manager.id, "GRN", null)) {
+      throw new DemoError("GRN is not enabled for your account. Ask your admin to allow it.", 403);
+    }
+    if (!Array.isArray(baleInputs) || baleInputs.length < 1 || baleInputs.length > 100) {
+      throw new DemoError("A GRN must contain between 1 and 100 bales.", 400);
+    }
+
+    const items = demoGrnItems(db);
+    const itemMap = new Map(items.map((item) => [item.id, item]));
+    const activeGrns = db.grns ?? [];
+    const used = new Set(
+      activeGrns
+        .filter((grn) => grn.status === "active")
+        .flatMap((grn) => grn.bales.map((bale) => `${bale.lrNo}:${bale.baleNo}`)),
+    );
+    const seen = new Set<string>();
+
+    const resolved = baleInputs.map((bale) => {
+      if (!/^\d{15}$/.test(bale.lrNo) || !/^\d{1,6}$/.test(bale.baleNo)) {
+        throw new DemoError("Invalid LR No. or Bale No.", 400);
+      }
+      const key = `${bale.lrNo}:${bale.baleNo}`;
+      const options = demoGrnBaleOptions(db, bale.baleNo);
+      if (!options.some((option) => option.lrNo === bale.lrNo)) {
+        throw new DemoError("Bale not found in Transport Sheet", 400);
+      }
+      if (seen.has(key) || used.has(key)) {
+        throw new DemoError(
+          `Bale ${bale.baleNo} under LR No. ${bale.lrNo} is already received.`,
+          409,
+        );
+      }
+      seen.add(key);
+
+      const item = itemMap.get(bale.itemId);
+      if (!item || !item.isActive) {
+        throw new DemoError("Select an active item.", 400);
+      }
+      const allowedUnits = [item.unitOfMeasure, item.alternateUnit].filter(Boolean);
+      if (!allowedUnits.includes(bale.unit)) {
+        throw new DemoError(`Unit must be ${allowedUnits.join(" or ")}.`, 400);
+      }
+      if (!Array.isArray(bale.shades) || bale.shades.length < 1 || bale.shades.length > 50) {
+        throw new DemoError("Add between 1 and 50 shade rows per bale.", 400);
+      }
+      const transportName =
+        options.find((option) => option.lrNo === bale.lrNo)?.transportName ?? "";
+      return {
+        ...bale,
+        transportName,
+        itemCode: item.itemCode,
+        shades: bale.shades.map((shade, index) => {
+          const quantity = Number(shade.quantity);
+          if (!Number.isFinite(quantity) || quantity <= 0 || Math.round(quantity * 10000) / 10000 !== quantity) {
+            throw new DemoError("Shade quantity must be positive with up to 4 decimals.", 400);
+          }
+          return {
+            shadeNo: String(index + 1).padStart(3, "0"),
+            itemCode: item.itemCode,
+            quantity,
+          };
+        }),
+      };
+    });
+
+    const serialNo = db.grnNextSerial ?? 1;
+    const grnNo = `GRN/26/27/${String(serialNo).padStart(4, "0")}`;
+    const now = new Date().toISOString();
+    const grnId = makeId("grn");
+
+    const bales = resolved.map((bale, index) => {
+      const baleId = makeId(`grn_bale_${index}`);
+      return {
+        id: baleId,
+        grnId,
+        lrNo: bale.lrNo,
+        baleNo: bale.baleNo,
+        transportName: bale.transportName,
+        itemId: bale.itemId,
+        itemName: itemMap.get(bale.itemId)?.name ?? "",
+        itemCode: bale.itemCode,
+        unit: bale.unit,
+        cancelled: false,
+        shades: bale.shades.map((shade, shadeIndex) => ({
+          id: makeId(`grn_shade_${index}_${shadeIndex}`),
+          grnBaleId: baleId,
+          shadeNo: shade.shadeNo,
+          itemCode: shade.itemCode,
+          quantity: shade.quantity,
+        })),
+      };
+    });
+
+    const grn: GrnDetail = {
+      id: grnId,
+      serialNo,
+      grnNo,
+      prefix: "GRN",
+      financialYear: "26/27",
+      grnDate: dateKeyInTimeZone(new Date()),
+      department,
+      managerId: manager.id,
+      managerName: manager.name,
+      status: "active",
+      editReason: null,
+      cancelReason: null,
+      cancelledAt: null,
+      createdAt: now,
+      updatedAt: now,
+      baleCount: bales.length,
+      bales,
+    };
+
+    db.grns = [...activeGrns, grn];
+    db.grnNextSerial = serialNo + 1;
+    await persist(db);
+    return grn;
+  },
+
+  async gssConfig() {
+    const db = await getDatabase();
+    requireManager(db);
+    const series = demoGssSeries(db);
+    return {
+      financialYear: "26/27",
+      validUntilMonth: "2027-03",
+      expired: false,
+      gssNo: `GSS/26/27/${String(db.gssNextSerial ?? 1).padStart(4, "0")}`,
+      date: dateKeyInTimeZone(new Date()),
+      series,
+    };
+  },
+
+  async gssMeterOptions(itemCode: string, shadeNo: string) {
+    const db = await getDatabase();
+    requireManager(db);
+    return demoGssMeterOptions(db)
+      .filter(
+        (option) =>
+          option.itemCode.trim().toLowerCase() === itemCode.trim().toLowerCase() &&
+          option.shadeNo === shadeNo,
+      )
+      .sort((a, b) => a.grnNo.localeCompare(b.grnNo));
+  },
+
+  async gss(limit = 20) {
+    const db = await getDatabase();
+    const manager = requireManager(db);
+    return (db.gss ?? [])
+      .filter((item) => item.managerId === manager.id)
+      .sort((a, b) => b.serialNo - a.serialNo)
+      .slice(0, limit);
+  },
+
+  async createGss(seriesId: string, rows: { grnShadeId: string }[]) {
+    const db = await getDatabase();
+    const manager = requireManager(db);
+    const department = manager.department as Department;
+
+    if (!allowsDemoStepAndLot(db, manager.id, "GSS", null)) {
+      throw new DemoError("GSS is not enabled for your account. Ask your admin to allow it.", 403);
+    }
+    if (!Array.isArray(rows) || rows.length < 1 || rows.length > 100) {
+      throw new DemoError("A GSS must contain between 1 and 100 rows.", 400);
+    }
+    const series = demoGssSeries(db).find((item) => item.id === seriesId && item.isActive);
+    if (!series) {
+      throw new DemoError("Selected lot series is not available.", 400);
+    }
+
+    const allOptions = demoGssMeterOptions(db);
+    const optionMap = new Map(allOptions.map((option) => [option.grnShadeId, option]));
+    const activeGss = db.gss ?? [];
+    const usedShades = new Set(
+      activeGss
+        .filter((item) => item.status === "active")
+        .flatMap((item) => item.rows.filter((row) => !row.cancelled).map((row) => row.grnShadeId)),
+    );
+    const seen = new Set<string>();
+    const resolved = rows.map((row) => {
+      const option = optionMap.get(row.grnShadeId);
+      if (!option) {
+        throw new DemoError("Meter not found in GRN", 400);
+      }
+      if (seen.has(option.grnShadeId) || usedShades.has(option.grnShadeId)) {
+        throw new DemoError("A GRN shade entry in this GSS is already used.", 409);
+      }
+      seen.add(option.grnShadeId);
+      return option;
+    });
+
+    const occupied = new Set([
+      ...(db.gssAllocations ?? []),
+      ...productionLots(db).map((lot) => lot.lotNo),
+    ]);
+    const lotNumbers: string[] = [];
+    for (
+      let candidate = series.baseNumber + 1;
+      candidate <= series.baseNumber + 999 && lotNumbers.length < resolved.length;
+      candidate += 1
+    ) {
+      if (!occupied.has(String(candidate))) lotNumbers.push(String(candidate));
+    }
+    if (lotNumbers.length < resolved.length) {
+      throw new DemoError(
+        `Selected series ${series.baseNumber} is full. Choose another series.`,
+        409,
+      );
+    }
+
+    const serialNo = db.gssNextSerial ?? 1;
+    const gssNo = `GSS/26/27/${String(serialNo).padStart(4, "0")}`;
+    const now = new Date().toISOString();
+    const gssId = makeId("gss");
+
+    const gssRows: GssDetail["rows"] = resolved.map((option, index) => ({
+      id: makeId(`gss_row_${index}`),
+      gssId,
+      grnShadeId: option.grnShadeId,
+      grnNo: option.grnNo,
+      baleNo: option.baleNo,
+      itemCode: option.itemCode,
+      shadeNo: option.shadeNo,
+      meter: option.meter,
+      lotNumber: lotNumbers[index],
+      seriesId: series.id,
+      cancelled: false,
+    }));
+
+    const gss: GssDetail = {
+      id: gssId,
+      serialNo,
+      gssNo,
+      financialYear: "26/27",
+      gssDate: dateKeyInTimeZone(new Date()),
+      department,
+      managerId: manager.id,
+      managerName: manager.name,
+      status: "active",
+      editReason: null,
+      cancelReason: null,
+      cancelledAt: null,
+      createdAt: now,
+      updatedAt: now,
+      rowCount: gssRows.length,
+      totalMeters: Number(gssRows.reduce((sum, row) => sum + row.meter, 0).toFixed(4)),
+      rows: gssRows,
+    };
+
+    db.gss = [...activeGss, gss];
+    db.gssAllocations = [...(db.gssAllocations ?? []), ...lotNumbers];
+    db.gssNextSerial = serialNo + 1;
+    await persist(db);
+    return gss;
+  },
 };
+
+function demoGssSeries(db: DemoDatabase): GssLotSeries[] {
+  if (!Array.isArray(db.gssSeries)) {
+    const now = new Date().toISOString();
+    const occupied = new Set([
+      ...(db.gssAllocations ?? []),
+      ...productionLots(db).map((lot) => lot.lotNo),
+    ]);
+    db.gssSeries = [1000, 2000, 3000, 7000].map((baseNumber): GssLotSeries => {
+      let nextLotNumber: number | null = null;
+      for (let candidate = baseNumber + 1; candidate <= baseNumber + 999; candidate += 1) {
+        if (!occupied.has(String(candidate))) {
+          nextLotNumber = candidate;
+          break;
+        }
+      }
+      return {
+        id: `demo_gss_series_${baseNumber}`,
+        baseNumber,
+        isActive: true,
+        allocatedCount: 0,
+        nextLotNumber,
+        createdAt: now,
+        updatedAt: now,
+      };
+    });
+  }
+  return db.gssSeries.filter((series) => series.isActive);
+}
+
+function demoGssMeterOptions(db: DemoDatabase): GssMeterOption[] {
+  return (db.grns ?? [])
+    .filter((grn) => grn.status === "active")
+    .flatMap((grn) =>
+      grn.bales
+        .filter((bale) => !bale.cancelled)
+        .flatMap((bale) =>
+          bale.shades.map((shade) => ({
+            grnShadeId: shade.id,
+            grnNo: grn.grnNo,
+            baleNo: bale.baleNo,
+            itemCode: shade.itemCode,
+            shadeNo: shade.shadeNo,
+            meter: shade.quantity,
+            unit: bale.unit,
+          })),
+        ),
+    );
+}
+
+function demoGrnItems(db: DemoDatabase): GrnItem[] {
+  if (!Array.isArray(db.grnItems)) {
+    const now = new Date().toISOString();
+    db.grnItems = DEFAULT_GRN_ITEMS.map((item) => ({ ...item, createdAt: now, updatedAt: now }));
+  }
+  return db.grnItems.filter((item) => item.isActive).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function demoGrnBaleOptions(db: DemoDatabase, baleNo: string): GrnBaleOption[] {
+  const found = new Map<string, GrnBaleOption>();
+  for (const sheet of db.transportSheets ?? []) {
+    for (const entry of sheet.entries) {
+      if (entry.baleNos.includes(baleNo)) {
+        const key = `${entry.lrNo}:${sheet.serialId}`;
+        if (!found.has(key)) {
+          found.set(key, {
+            lrNo: entry.lrNo,
+            transportName: sheet.transportName,
+            sheetSerialId: sheet.serialId,
+            department: sheet.department,
+          });
+        }
+      }
+    }
+  }
+  return [...found.values()].sort((a, b) => a.lrNo.localeCompare(b.lrNo));
+}
 
 function demoTransportNames(db: DemoDatabase): TransportName[] {
   if (!Array.isArray(db.transportNames)) {

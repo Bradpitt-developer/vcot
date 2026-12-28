@@ -38,6 +38,62 @@ export type ManagerAssignment = {
   department: Department; workStep: string; lotNo: string | null;
   createdAt: string; updatedAt: string;
 };
+export type GrnSettings = {
+  prefix: string; financialYear: string; validUntilMonth: string;
+  updatedAt: string; updatedByName: string | null;
+};
+export type GrnItem = {
+  id: string; name: string; itemCode: string; unitOfMeasure: string;
+  alternateUnit: string | null; isActive: boolean; createdAt: string; updatedAt: string;
+};
+export type GrnShade = { id: string; grnBaleId: string; shadeNo: string; itemCode: string; quantity: number };
+export type GrnBale = {
+  id: string; grnId: string; lrNo: string; baleNo: string; transportName: string;
+  itemId: string; itemName: string; itemCode: string; unit: string;
+  cancelled: boolean; shades: GrnShade[];
+};
+export type Grn = {
+  id: string; serialNo: number; grnNo: string; prefix: string; financialYear: string;
+  grnDate: string; department: Department; managerId: string; managerName: string;
+  status: "active" | "cancelled"; editReason: string | null; cancelReason: string | null;
+  cancelledAt: string | null; createdAt: string; updatedAt: string; baleCount: number;
+};
+export type GrnDetail = Grn & { bales: GrnBale[] };
+export type GrnBaleInput = {
+  lrNo: string; baleNo: string; itemId: string; unit: string;
+  shades: { quantity: number }[];
+};
+export type GrnReportFilters = {
+  grnNo?: string; from?: string; to?: string;
+  item?: string; itemCode?: string; baleNo?: string;
+};
+export type GssSettings = {
+  financialYear: string; validUntilMonth: string;
+  updatedAt: string; updatedByName: string | null;
+};
+export type GssLotSeries = {
+  id: string; baseNumber: number; isActive: boolean;
+  allocatedCount: number; nextLotNumber: number | null;
+  createdAt: string; updatedAt: string;
+};
+export type Gss = {
+  id: string; serialNo: number; gssNo: string; financialYear: string;
+  gssDate: string; department: Department; managerId: string; managerName: string;
+  status: "active" | "cancelled"; editReason: string | null; cancelReason: string | null;
+  cancelledAt: string | null; createdAt: string; updatedAt: string;
+  rowCount: number; totalMeters: number;
+};
+export type GssEntry = {
+  id: string; gssId: string; grnShadeId: string; grnNo: string; baleNo: string;
+  itemCode: string; shadeNo: string; meter: number;
+  lotNumber: string; seriesId: string; cancelled: boolean;
+};
+export type GssDetail = Gss & { rows: GssEntry[] };
+export type GssReportRow = {
+  slNo: number; gssNo: string; gssDate: string;
+  lotNumber: string; itemCode: string; shadeNo: string; meter: number;
+};
+
 export type ActivityRecord = {
   id: string; actorId: string; actorName: string; actorRole: "admin" | "manager";
   occurredAt: string; department: Department | null; area: string;
@@ -148,6 +204,72 @@ export const api = {
     request<{ file: { filename: string; contentType: string; base64: string } }>(
       `/admin/transport/report/pdf?date=${encodeURIComponent(date)}&section=${section}`,
     ),
+  grnSettings: () => request<{ settings: GrnSettings }>("/admin/grn/settings"),
+  updateGrnSettings: (input: { prefix?: string; financialYear?: string; validUntilMonth?: string }) =>
+    request<{ settings: GrnSettings }>("/admin/grn/settings", { method: "PATCH", body: input }),
+  grnItems: (search = "", activeOnly = false, limit = 100, offset = 0) =>
+    request<Paged<{ items: GrnItem[] }>>(
+      `/admin/grn/items?search=${encodeURIComponent(search)}&activeOnly=${activeOnly ? "true" : ""}&limit=${limit}&offset=${offset}`,
+    ),
+  createGrnItem: (input: { name: string; itemCode: string; unitOfMeasure: string; alternateUnit?: string | null }) =>
+    request<{ item: GrnItem }>("/admin/grn/items", { method: "POST", body: input }),
+  updateGrnItem: (id: string, input: { name?: string; itemCode?: string; unitOfMeasure?: string; alternateUnit?: string | null; isActive?: boolean }) =>
+    request<{ item: GrnItem }>(`/admin/grn/items/${id}`, { method: "PATCH", body: input }),
+  grns: (search = "", status = "all", limit = 25, offset = 0) =>
+    request<Paged<{ grns: Grn[] }>>(
+      `/admin/grn?search=${encodeURIComponent(search)}&status=${status}&limit=${limit}&offset=${offset}`,
+    ),
+  grn: (id: string) => request<{ grn: GrnDetail }>(`/admin/grn/${id}`),
+  editGrn: (id: string, reason: string, bales: GrnBaleInput[]) =>
+    request<{ grn: GrnDetail }>(`/admin/grn/${id}`, { method: "PATCH", body: { reason, bales } }),
+  cancelGrn: (id: string, reason: string) =>
+    request<{ grn: GrnDetail }>(`/admin/grn/${id}/cancel`, { method: "POST", body: { reason } }),
+  grnReportPdf: (filters: GrnReportFilters) => {
+    const query = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value) query.set(key, value);
+    });
+    return request<{ file: { filename: string; contentType: string; base64: string } }>(
+      `/admin/grn/report/pdf?${query.toString()}`,
+    );
+  },
+  gssSettings: () => request<{ settings: GssSettings }>("/admin/gss/settings"),
+  updateGssSettings: (input: { financialYear?: string; validUntilMonth?: string }) =>
+    request<{ settings: GssSettings }>("/admin/gss/settings", { method: "PATCH", body: input }),
+  gssSeries: () => request<{ series: GssLotSeries[] }>("/admin/gss/series"),
+  createGssSeries: (baseNumber: number) =>
+    request<{ series: GssLotSeries }>("/admin/gss/series", { method: "POST", body: { baseNumber } }),
+  updateGssSeries: (id: string, isActive: boolean) =>
+    request<{ series: GssLotSeries }>(`/admin/gss/series/${id}`, { method: "PATCH", body: { isActive } }),
+  gss: (search = "", status = "all", limit = 25, offset = 0) =>
+    request<Paged<{ gss: Gss[] }>>(
+      `/admin/gss?search=${encodeURIComponent(search)}&status=${status}&limit=${limit}&offset=${offset}`,
+    ),
+  gssDetail: (id: string) => request<{ gss: GssDetail }>(`/admin/gss/${id}`),
+  editGss: (id: string, reason: string, rows: { grnShadeId: string }[], seriesId?: string) =>
+    request<{ gss: GssDetail }>(`/admin/gss/${id}`, {
+      method: "PATCH", body: { reason, rows, ...(seriesId ? { seriesId } : {}) },
+    }),
+  cancelGss: (id: string, reason: string) =>
+    request<{ gss: GssDetail }>(`/admin/gss/${id}/cancel`, { method: "POST", body: { reason } }),
+  gssMeterOptions: (itemCode: string, shadeNo: string) =>
+    request<{ options: { grnShadeId: string; grnNo: string; baleNo: string; itemCode: string; shadeNo: string; meter: number; unit: string }[] }>(
+      `/admin/gss/meter?itemCode=${encodeURIComponent(itemCode)}&shadeNo=${encodeURIComponent(shadeNo)}`,
+    ),
+  gssReportRows: (from: string, to: string) => {
+    const query = new URLSearchParams();
+    if (from) query.set("from", from);
+    if (to) query.set("to", to);
+    return request<{ rows: GssReportRow[]; totalMeters: number }>(`/admin/gss/report/rows?${query.toString()}`);
+  },
+  gssReportPdf: (from: string, to: string) => {
+    const query = new URLSearchParams();
+    if (from) query.set("from", from);
+    if (to) query.set("to", to);
+    return request<{ file: { filename: string; contentType: string; base64: string } }>(
+      `/admin/gss/report/pdf?${query.toString()}`,
+    );
+  },
   transportNames: (activeOnly = false) =>
     request<{ names: TransportName[] }>(`/admin/transport-names?activeOnly=${activeOnly ? "true" : "false"}`),
   createTransportName: (name: string) =>

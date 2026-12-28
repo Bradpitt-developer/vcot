@@ -13,6 +13,15 @@ import type {
   Employee,
   EmployeeReportFile,
   EmployeeReportQuery,
+  Grn,
+  GrnBaleInput,
+  GrnBaleOption,
+  GrnConfig,
+  GrnDetail,
+  Gss,
+  GssConfig,
+  GssDetail,
+  GssMeterOption,
   LoginResult,
   Manager,
   ManagerHomeData,
@@ -443,5 +452,52 @@ export const liveDataSource: DataSource = {
       { method: "PATCH", body: input }
     );
     return result.sheet;
+  },
+
+  async grnConfig() {
+    return request<GrnConfig>("/manager/grn/config");
+  },
+
+  async grnBaleOptions(baleNo: string) {
+    const result = await request<{ options: GrnBaleOption[] }>(
+      `/manager/grn/bales/${encodeURIComponent(baleNo)}`
+    );
+    return result.options;
+  },
+
+  async grns(limit = 20) {
+    const result = await request<{ grns: Grn[] }>(`/manager/grn?limit=${limit}`);
+    return result.grns;
+  },
+
+  async createGrn(bales: GrnBaleInput[]) {
+    const result = await request<{ grn: GrnDetail }>("/manager/grn", {
+      method: "POST",
+      body: { bales },
+    });
+    return result.grn;
+  },
+
+  async gssConfig() {
+    return request<GssConfig>("/manager/gss/config");
+  },
+
+  async gssMeterOptions(itemCode: string, shadeNo: string) {
+    const query = `?itemCode=${encodeURIComponent(itemCode)}&shadeNo=${encodeURIComponent(shadeNo)}`;
+    const result = await request<{ options: GssMeterOption[] }>(`/manager/gss/meter${query}`);
+    return result.options;
+  },
+
+  async gss(limit = 20) {
+    const result = await request<{ gss: Gss[] }>(`/manager/gss?limit=${limit}`);
+    return result.gss;
+  },
+
+  async createGss(seriesId: string, rows: { grnShadeId: string }[]) {
+    const result = await request<{ gss: GssDetail }>("/manager/gss", {
+      method: "POST",
+      body: { seriesId, rows },
+    });
+    return result.gss;
   },
 };

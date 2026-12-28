@@ -50,12 +50,14 @@ export default function Assignments() {
   );
 
   const stepOptions = useMemo(() => {
-    if (!selectedManager) return ["Transport"];
+    if (!selectedManager) return ["Transport", "GRN"];
     return [
       ...operations
         .filter((item) => item.isActive && item.department === selectedManager.department)
         .map((item) => item.name),
       "Transport",
+      "GRN",
+      "GSS",
     ];
   }, [operations, selectedManager]);
 
@@ -120,7 +122,8 @@ export default function Assignments() {
     }
   }
 
-  const isTransportDraft = draft.workStep.trim().toLowerCase() === "transport";
+  const isTransportDraft =
+    ["transport", "grn", "gss"].includes(draft.workStep.trim().toLowerCase());
 
   return (
     <>
@@ -208,8 +211,10 @@ export default function Assignments() {
                               .filter((op) => op.isActive && op.department === manager.department)
                               .map((op) => op.name),
                             "Transport",
+                            "GRN",
+                            "GSS",
                           ]
-                        : ["Transport"];
+                        : ["Transport", "GRN", "GSS"];
                       setDraft({ managerId: e.target.value, workStep: steps[0] || "", lotNo: "" });
                     }}
                   >

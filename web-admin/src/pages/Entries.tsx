@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type Department, type Employee, type WorkEntry } from "../api";
+import { api, type Department, type Employee, type GssReportRow, type WorkEntry } from "../api";
 
 const PAGE = 50;
 
@@ -26,8 +26,19 @@ export default function Entries({ reportsOnly = false }: { reportsOnly?: boolean
   const [reportDepartment, setReportDepartment] = useState<Department | "ALL">("ALL");
   const [reportStatus, setReportStatus] = useState<"completed" | "uncompleted">("completed");
   const [downloading, setDownloading] = useState(false);
-  const [reportTab, setReportTab] = useState<"production" | "transport">("production");
+  const [reportTab, setReportTab] = useState<"production" | "transport" | "grn" | "gss">("production");
   const [transportDate, setTransportDate] = useState(today());
+  const [grnNo, setGrnNo] = useState("");
+  const [grnFrom, setGrnFrom] = useState("");
+  const [grnTo, setGrnTo] = useState("");
+  const [grnItem, setGrnItem] = useState("");
+  const [grnItemCode, setGrnItemCode] = useState("");
+  const [grnBaleNo, setGrnBaleNo] = useState("");
+  const [gssFrom, setGssFrom] = useState("");
+  const [gssTo, setGssTo] = useState(today());
+  const [gssPreview, setGssPreview] = useState<GssReportRow[]>([]);
+  const [gssTotalMeters, setGssTotalMeters] = useState(0);
+  const [gssLoading, setGssLoading] = useState(false);
 
   async function load(nextOffset = 0, term = search, dept = department) {
     try {
@@ -101,14 +112,76 @@ export default function Entries({ reportsOnly = false }: { reportsOnly?: boolean
     finally { setDownloading(false); }
   }
 
+  async function downloadGrnReport() {
+    if (grnFrom && grnTo && grnFrom > grnTo) {
+      setError("From date cannot be after To date.");
+      return;
+    }
+    setDownloading(true);
+    setError("");
+    try {
+      const result = await api.grnReportPdf({
+        grnNo: grnNo.trim(),
+        from: grnFrom,
+        to: grnTo,
+        item: grnItem.trim(),
+        itemCode: grnItemCode.trim(),
+        baleNo: grnBaleNo.trim(),
+      });
+      saveFile(result.file.base64, result.file.contentType || "application/pdf", result.file.filename);
+    } catch (err) { setError((err as Error).message); }
+    finally { setDownloading(false); }
+  }
+
+  useEffect(() => {
+    if (reportTab !== "gss") return;
+    if (gssFrom && gssTo && gssFrom > gssTo) {
+      setError("From date cannot be after To date.");
+      return;
+    }
+    let cancelled = false;
+    const timeout = setTimeout(async () => {
+      setGssLoading(true);
+      setError("");
+      try {
+        const result = await api.gssReportRows(gssFrom, gssTo);
+        if (!cancelled) {
+          setGssPreview(result.rows);
+          setGssTotalMeters(result.totalMeters);
+        }
+      } catch (err) {
+        if (!cancelled) setError((err as Error).message);
+      } finally {
+        if (!cancelled) setGssLoading(false);
+      }
+    }, 200);
+    return () => { cancelled = true; clearTimeout(timeout); };
+  }, [reportTab, gssFrom, gssTo]);
+
+  async function downloadGssReport() {
+    if (gssFrom && gssTo && gssFrom > gssTo) {
+      setError("From date cannot be after To date.");
+      return;
+    }
+    setDownloading(true);
+    setError("");
+    try {
+      const result = await api.gssReportPdf(gssFrom, gssTo);
+      saveFile(result.file.base64, result.file.contentType || "application/pdf", result.file.filename);
+    } catch (err) { setError((err as Error).message); }
+    finally { setDownloading(false); }
+  }
+
   if (reportsOnly) {
     return (
       <>
-        <div className="page-head"><div><h1>Reports</h1><p>Factory reports for production and transport.</p></div></div>
+        <div className="page-head"><div><h1>Reports</h1><p>Factory reports for production, transport, GRN and GSS.</p></div></div>
         <div className="toolbar">
           <div className="chips">
             <button className={`chip${reportTab === "production" ? " active" : ""}`} onClick={() => setReportTab("production")}>Production report</button>
             <button className={`chip${reportTab === "transport" ? " active" : ""}`} onClick={() => setReportTab("transport")}>Transport Report</button>
+            <button className={`chip${reportTab === "grn" ? " active" : ""}`} onClick={() => setReportTab("grn")}>GRN Report</button>
+            <button className={`chip${reportTab === "gss" ? " active" : ""}`} onClick={() => setReportTab("gss")}>GSS Report</button>
           </div>
         </div>
         {error ? <div className="error">{error}</div> : null}
@@ -129,7 +202,7 @@ export default function Entries({ reportsOnly = false }: { reportsOnly?: boolean
             <button className="btn" onClick={() => void download()} disabled={downloading}>{downloading ? "Preparing…" : "Download Excel report"}</button>
             <p className="hint" style={{ marginTop: 14 }}>The report contains one sheet per operation, matching the app's report format.</p>
           </div>
-        ) : (
+        ) : reportTab === "transport" ? (
           <div className="card" style={{ maxWidth: 620 }}>
             <div className="field"><label>Report date</label><input type="date" value={transportDate} onChange={(e) => setTransportDate(e.target.value)} /></div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
@@ -144,6 +217,63 @@ export default function Entries({ reportsOnly = false }: { reportsOnly?: boolean
               Each PDF uses SL No., auto start Date, Transport name, LR No., blank Starting date, NAG, blank Ending date, Bale No. cells and Bales completed. Multi-page reports repeat the header on every page.
             </p>
           </div>
+        ) : reportTab === "grn" ? (
+          <div className="card" style={{ maxWidth: 620 }}>
+            <div className="field"><label>GRN No.</label><input value={grnNo} onChange={(e) => setGrnNo(e.target.value)} placeholder="e.g. GRN/26/27/0001" /></div>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <div className="field" style={{ flex: 1, minWidth: 180 }}><label>From date</label><input type="date" value={grnFrom} onChange={(e) => setGrnFrom(e.target.value)} /></div>
+              <div className="field" style={{ flex: 1, minWidth: 180 }}><label>To date</label><input type="date" value={grnTo} onChange={(e) => setGrnTo(e.target.value)} /></div>
+            </div>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <div className="field" style={{ flex: 1, minWidth: 160 }}><label>Item</label><input value={grnItem} onChange={(e) => setGrnItem(e.target.value)} placeholder="Item name" /></div>
+              <div className="field" style={{ flex: 1, minWidth: 140 }}><label>Item Code</label><input value={grnItemCode} onChange={(e) => setGrnItemCode(e.target.value)} placeholder="e.g. AB102" /></div>
+              <div className="field" style={{ flex: 1, minWidth: 120 }}><label>Bale No.</label><input value={grnBaleNo} onChange={(e) => setGrnBaleNo(e.target.value)} placeholder="e.g. 12345" /></div>
+            </div>
+            <button className="btn" onClick={() => void downloadGrnReport()} disabled={downloading}>
+              {downloading ? "Preparing…" : "Download GRN PDF"}
+            </button>
+            <p className="hint" style={{ marginTop: 14 }}>
+              PDF columns: SL No., GRN No., Date, LR No., Transport Name, Bale No., Item Name, Item Code, Shade No., Quantity and Unit. Totals are shown separately for each unit; cancelled GRNs are excluded.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="card" style={{ maxWidth: 620 }}>
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <div className="field" style={{ flex: 1, minWidth: 180 }}><label>From date</label><input type="date" value={gssFrom} onChange={(e) => setGssFrom(e.target.value)} /></div>
+                <div className="field" style={{ flex: 1, minWidth: 180 }}><label>To date (today by default)</label><input type="date" value={gssTo} onChange={(e) => setGssTo(e.target.value)} /></div>
+              </div>
+              <button className="btn" onClick={() => void downloadGssReport()} disabled={downloading || gssLoading}>
+                {downloading ? "Preparing…" : "Download GSS PDF"}
+              </button>
+              <p className="hint" style={{ marginTop: 14 }}>
+                Records for the selected period are loaded automatically below and arranged by GSS No., then Lot No. PDF columns: SL No., GSS No., Date, Lot No., Item Code, Shade No., Meter. Cancelled GSS are excluded.
+              </p>
+            </div>
+            <div className="table-wrap" style={{ marginTop: 16 }}>
+              <table>
+                <thead><tr><th>SL No.</th><th>GSS No.</th><th>Date</th><th>Lot No.</th><th>Item Code</th><th>Shade No.</th><th>Meter</th></tr></thead>
+                <tbody>
+                  {gssPreview.map((row) => (
+                    <tr key={`${row.gssNo}-${row.lotNumber}`}>
+                      <td>{row.slNo}</td>
+                      <td><strong>{row.gssNo}</strong></td>
+                      <td>{row.gssDate}</td>
+                      <td>{row.lotNumber}</td>
+                      <td>{row.itemCode}</td>
+                      <td>{row.shadeNo}</td>
+                      <td><strong>{row.meter}</strong></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {gssLoading ? <div className="empty">Loading records…</div> : null}
+              {!gssLoading && gssPreview.length === 0 ? <div className="empty">No GSS records for this period.</div> : null}
+              <div style={{ padding: "12px 14px", borderTop: "1px solid var(--line-soft)", fontWeight: 800 }}>
+                Total meters (excluding cancelled GSS): {gssTotalMeters}
+              </div>
+            </div>
+          </>
         )}
       </>
     );

@@ -15,12 +15,17 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock3,
+  FileCheck,
+  Lock,
+  PackageCheck,
   Plus,
   Save,
   Trash2,
   Truck,
 } from "lucide-react-native";
 
+import { ManagerGssScreen } from "./ManagerGssScreen";
+import { ManagerGrnScreen } from "./ManagerGrnScreen";
 import { PrimaryButton } from "../../components/Buttons";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorBanner, FieldLabel, TextField } from "../../components/Form";
@@ -56,7 +61,7 @@ function formatSheetDateTime(iso: string): string {
 
 export function ManagerManageScreen() {
   const { showToast } = useToast();
-  const [view, setView] = useState<"options" | "transport">("options");
+  const [view, setView] = useState<"options" | "transport" | "grn" | "gss">("options");
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -65,6 +70,8 @@ export function ManagerManageScreen() {
   const [saving, setSaving] = useState(false);
 
   const [transportAllowed, setTransportAllowed] = useState(false);
+  const [grnAllowed, setGrnAllowed] = useState(false);
+  const [gssAllowed, setGssAllowed] = useState(false);
   const [names, setNames] = useState<TransportName[]>([]);
   const [sheets, setSheets] = useState<TransportSheet[]>([]);
   const [selectedNameId, setSelectedNameId] = useState<string | null>(null);
@@ -88,6 +95,16 @@ export function ManagerManageScreen() {
       setTransportAllowed(
         home.assignments.some(
           (assignment) => assignment.workStep.trim().toLowerCase() === "transport"
+        )
+      );
+      setGrnAllowed(
+        home.assignments.some(
+          (assignment) => assignment.workStep.trim().toLowerCase() === "grn"
+        )
+      );
+      setGssAllowed(
+        home.assignments.some(
+          (assignment) => assignment.workStep.trim().toLowerCase() === "gss"
         )
       );
       setNames(namesResult);
@@ -288,6 +305,13 @@ export function ManagerManageScreen() {
     }));
   };
 
+  if (view === "grn") {
+    return <ManagerGrnScreen onBack={() => setView("options")} />;
+  }
+  if (view === "gss") {
+    return <ManagerGssScreen onBack={() => setView("options")} />;
+  }
+
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       {view === "options" ? (
@@ -339,12 +363,104 @@ export function ManagerManageScreen() {
                     <ChevronRight size={19} color={colors.muted} strokeWidth={2.2} />
                   </View>
                 </Pressable>
+              ) : null}
+
+              {grnAllowed ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="GRN"
+                  onPress={() => {
+                    setSaveError(null);
+                    setView("grn");
+                  }}
+                  style={({ pressed }) => [
+                    styles.roleCard,
+                    { borderColor: pressed ? colors.primary : colors.line, opacity: pressed ? 0.86 : 1 },
+                  ]}
+                >
+                  <View style={[styles.roleIcon, { backgroundColor: colors.primarySoft }]}>
+                    <PackageCheck size={27} color={colors.primary} strokeWidth={2} />
+                  </View>
+                  <View style={styles.roleText}>
+                    <Text style={styles.roleTitle}>GRN</Text>
+                    <Text style={styles.roleDescription}>
+                      Goods Receipt Notes, bales, items and shades
+                    </Text>
+                  </View>
+                  <View style={styles.arrow}>
+                    <ChevronRight size={19} color={colors.muted} strokeWidth={2.2} />
+                  </View>
+                </Pressable>
               ) : (
+                <View
+                  accessibilityRole="button"
+                  accessibilityLabel="GRN disabled"
+                  accessibilityState={{ disabled: true }}
+                  style={styles.roleCardDisabled}
+                >
+                  <View style={[styles.roleIcon, { backgroundColor: colors.lineSoft }]}>
+                    <Lock size={24} color={colors.disabled} strokeWidth={2} />
+                  </View>
+                  <View style={styles.roleText}>
+                    <Text style={styles.roleTitleDisabled}>GRN</Text>
+                    <Text style={styles.roleDescription}>
+                      Disabled · Ask your admin to allow GRN access
+                    </Text>
+                  </View>
+                </View>
+              )}
+
+              {gssAllowed ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="GSS"
+                  onPress={() => {
+                    setSaveError(null);
+                    setView("gss");
+                  }}
+                  style={({ pressed }) => [
+                    styles.roleCard,
+                    { borderColor: pressed ? colors.primary : colors.line, opacity: pressed ? 0.86 : 1 },
+                  ]}
+                >
+                  <View style={[styles.roleIcon, { backgroundColor: colors.primarySoft }]}>
+                    <FileCheck size={27} color={colors.primary} strokeWidth={2} />
+                  </View>
+                  <View style={styles.roleText}>
+                    <Text style={styles.roleTitle}>GSS</Text>
+                    <Text style={styles.roleDescription}>
+                      Lot series, meters and GSS entries
+                    </Text>
+                  </View>
+                  <View style={styles.arrow}>
+                    <ChevronRight size={19} color={colors.muted} strokeWidth={2.2} />
+                  </View>
+                </Pressable>
+              ) : (
+                <View
+                  accessibilityRole="button"
+                  accessibilityLabel="GSS disabled"
+                  accessibilityState={{ disabled: true }}
+                  style={styles.roleCardDisabled}
+                >
+                  <View style={[styles.roleIcon, { backgroundColor: colors.lineSoft }]}>
+                    <Lock size={24} color={colors.disabled} strokeWidth={2} />
+                  </View>
+                  <View style={styles.roleText}>
+                    <Text style={styles.roleTitleDisabled}>GSS</Text>
+                    <Text style={styles.roleDescription}>
+                      Disabled · Ask your admin to allow GSS access
+                    </Text>
+                  </View>
+                </View>
+              )}
+
+              {!transportAllowed && !grnAllowed && !gssAllowed ? (
                 <EmptyState
                   title="No work options assigned"
-                  message="Ask your admin to assign Transport to your account."
+                  message="Ask your admin to assign Transport, GRN or GSS to your account."
                 />
-              )}
+              ) : null}
             </>
           )}
         </ScrollView>
@@ -826,6 +942,24 @@ const styles = StyleSheet.create({
     borderRadius: radii.lg,
     borderWidth: 1,
     backgroundColor: colors.surface,
+  },
+  roleCardDisabled: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.lg,
+    padding: spacing.lg,
+    minHeight: 92,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.lineSoft,
+    backgroundColor: colors.canvas,
+    opacity: 0.75,
+  },
+  roleTitleDisabled: {
+    fontSize: 21,
+    fontWeight: "800",
+    color: colors.disabled,
+    letterSpacing: -0.4,
   },
   roleIcon: {
     width: 56,

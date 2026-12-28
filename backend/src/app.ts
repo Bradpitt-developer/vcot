@@ -5,11 +5,15 @@ import helmet from "helmet";
 
 import { config } from "./config";
 import { pool } from "./db";
+import adminGssRoutes from "./routes/admin-gss";
+import adminGrnRoutes from "./routes/admin-grn";
 import adminRoutes from "./routes/admin";
 import adminControlRoutes from "./routes/admin-controls";
 import authRoutes from "./routes/auth";
 import managerRoutes from "./routes/manager";
 import managerLotRoutes from "./routes/manager-lots";
+import managerGssRoutes from "./routes/manager-gss";
+import managerGrnRoutes from "./routes/manager-grn";
 import managerTransportRoutes from "./routes/manager-transport";
 
 const app = express();
@@ -57,9 +61,13 @@ app.use(
 app.use("/auth", authRoutes);
 app.use("/admin", adminControlRoutes);
 app.use("/admin", adminRoutes);
+app.use("/admin/grn", adminGrnRoutes);
+app.use("/admin/gss", adminGssRoutes);
 app.use("/manager", managerRoutes);
 app.use("/manager", managerLotRoutes);
 app.use("/manager/transport", managerTransportRoutes);
+app.use("/manager/grn", managerGrnRoutes);
+app.use("/manager/gss", managerGssRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ error: "Route not found." });

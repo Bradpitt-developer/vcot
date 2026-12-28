@@ -112,6 +112,156 @@ export type AdminProductionLot = ProductionLot & {
   entryCount: number;
 };
 
+export type GrnItem = {
+  id: string;
+  name: string;
+  itemCode: string;
+  unitOfMeasure: string;
+  alternateUnit: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type GrnBaleOption = {
+  lrNo: string;
+  transportName: string;
+  sheetSerialId: number;
+  department: Department;
+};
+
+export type GrnShade = {
+  id: string;
+  grnBaleId: string;
+  shadeNo: string;
+  itemCode: string;
+  quantity: number;
+};
+
+export type GrnBale = {
+  id: string;
+  grnId: string;
+  lrNo: string;
+  baleNo: string;
+  transportName: string;
+  itemId: string;
+  itemName: string;
+  itemCode: string;
+  unit: string;
+  cancelled: boolean;
+  shades: GrnShade[];
+};
+
+export type Grn = {
+  id: string;
+  serialNo: number;
+  grnNo: string;
+  prefix: string;
+  financialYear: string;
+  grnDate: string;
+  department: Department;
+  managerId: string;
+  managerName: string;
+  status: "active" | "cancelled";
+  editReason: string | null;
+  cancelReason: string | null;
+  cancelledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  baleCount: number;
+};
+
+export type GrnDetail = Grn & { bales: GrnBale[] };
+
+export type GrnConfig = {
+  prefix: string;
+  financialYear: string;
+  validUntilMonth: string;
+  expired: boolean;
+  grnNo: string;
+  date: string;
+  items: GrnItem[];
+};
+
+export type GrnBaleInput = {
+  lrNo: string;
+  baleNo: string;
+  itemId: string;
+  unit: string;
+  shades: { quantity: number }[];
+};
+
+export type GssSettings = {
+  financialYear: string;
+  validUntilMonth: string;
+  updatedAt: string;
+  updatedByName: string | null;
+};
+
+export type GssLotSeries = {
+  id: string;
+  baseNumber: number;
+  isActive: boolean;
+  allocatedCount: number;
+  nextLotNumber: number | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type GssMeterOption = {
+  grnShadeId: string;
+  grnNo: string;
+  baleNo: string;
+  itemCode: string;
+  shadeNo: string;
+  meter: number;
+  unit: string;
+};
+
+export type GssRow = {
+  id: string;
+  gssId: string;
+  grnShadeId: string;
+  grnNo: string;
+  baleNo: string;
+  itemCode: string;
+  shadeNo: string;
+  meter: number;
+  lotNumber: string;
+  seriesId: string;
+  cancelled: boolean;
+};
+
+export type Gss = {
+  id: string;
+  serialNo: number;
+  gssNo: string;
+  financialYear: string;
+  gssDate: string;
+  department: Department;
+  managerId: string;
+  managerName: string;
+  status: "active" | "cancelled";
+  editReason: string | null;
+  cancelReason: string | null;
+  cancelledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  rowCount: number;
+  totalMeters: number;
+};
+
+export type GssDetail = Gss & { rows: GssRow[] };
+
+export type GssConfig = {
+  financialYear: string;
+  validUntilMonth: string;
+  expired: boolean;
+  gssNo: string;
+  date: string;
+  series: GssLotSeries[];
+};
+
 export type ManagerAssignment = {
   id: string;
   managerId: string;
@@ -335,4 +485,14 @@ export type DataSource = {
       addEntries?: { lrNo: string; nagNo: number; baleNos?: string[] }[];
     }
   ): Promise<TransportSheet>;
+
+  grnConfig(): Promise<GrnConfig>;
+  grnBaleOptions(baleNo: string): Promise<GrnBaleOption[]>;
+  grns(limit?: number): Promise<Grn[]>;
+  createGrn(bales: GrnBaleInput[]): Promise<GrnDetail>;
+
+  gssConfig(): Promise<GssConfig>;
+  gssMeterOptions(itemCode: string, shadeNo: string): Promise<GssMeterOption[]>;
+  gss(limit?: number): Promise<Gss[]>;
+  createGss(seriesId: string, rows: { grnShadeId: string }[]): Promise<GssDetail>;
 };
