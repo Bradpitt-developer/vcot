@@ -1003,6 +1003,10 @@ export const demoDataSource: DataSource = {
         operation.name.toLowerCase() === "folding"
           ? (input.foldingStatus ?? "finished")
           : null,
+      foldingPcs:
+        operation.name.toLowerCase() === "folding"
+          ? (input.foldingPcs ?? lot.quantity)
+          : null,
     });
     await persist(db);
     return toDemoProductionLot(lot);

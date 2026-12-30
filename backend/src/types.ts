@@ -50,6 +50,7 @@ export interface WorkEntry {
   department: Department;
   createdAt: string;
   foldingStatus: FoldingStatus | null;
+  foldingPcs: number | null;
 }
 
 export interface StaffUserRow {
@@ -149,6 +150,7 @@ export interface WorkEntryRow {
   department: Department;
   created_at: Timestamp;
   folding_status: FoldingStatus | null;
+  folding_pcs: number | null;
 }
 
 export interface CountRow {

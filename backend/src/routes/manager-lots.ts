@@ -349,6 +349,7 @@ router.post(
     const employeeId = String(body.employeeId || "").trim();
     const operationId = String(body.operationId || "").trim();
     const foldingStatusInput = body.foldingStatus;
+    const foldingPcsInput = body.foldingPcs;
 
     if (
       foldingStatusInput !== undefined &&
@@ -487,17 +488,34 @@ router.post(
         });
       }
 
-      // Older mobile builds do not send foldingStatus; default them to "finished"
-      // so their Folding submissions keep working without a forced APK update.
+      // Older mobile builds omit foldingStatus / foldingPcs; default them to a
+      // fully finished Folding so their submissions keep working unchanged.
       const foldingStatus =
         guidedName === "Folding"
           ? (foldingStatusInput ?? "finished")
           : null;
 
+      let foldingPcs: number | null = null;
+      if (guidedName === "Folding") {
+        if (foldingPcsInput === undefined || foldingPcsInput === null) {
+          foldingPcs = lot.quantity;
+        } else {
+          const parsed = Number(foldingPcsInput);
+          const label = foldingStatus === "finished" ? "finished" : "unfinished";
+          if (!Number.isInteger(parsed) || parsed < 1 || parsed > lot.quantity) {
+            await client.query("ROLLBACK");
+            return res.status(400).json({
+              error: `Enter how many pieces are ${label} (1 to ${lot.quantity}).`,
+            });
+          }
+          foldingPcs = parsed;
+        }
+      }
+
       await client.query(
         `INSERT INTO work_entries
-           (employee_id, manager_id, operation_id, department, lot_no, quantity, production_lot_id, folding_status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+           (employee_id, manager_id, operation_id, department, lot_no, quantity, production_lot_id, folding_status, folding_pcs)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
         [
           employee.id,
           scope.id,
@@ -507,6 +525,7 @@ router.post(
           lot.quantity,
           lot.id,
           foldingStatus,
+          foldingPcs,
         ],
       );
 
@@ -558,7 +577,14 @@ router.post(
         newValue: activitySummary({
           "completed steps": newCompleted.join(", "),
           "work step": operation.name,
-          ...(foldingStatus ? { folding: foldingStatus } : {}),
+          ...(foldingStatus
+            ? {
+                folding: foldingStatus,
+                "folding pcs": foldingPcs,
+                "finished pcs": foldingStatus === "finished" ? foldingPcs : (lot.quantity - (foldingPcs ?? lot.quantity)),
+                "unfinished pcs": foldingStatus === "unfinished" ? foldingPcs : (lot.quantity - (foldingPcs ?? lot.quantity)),
+              }
+            : {}),
           employee: employee.name,
           pcs: lot.quantity,
           status: updatedLot.status,

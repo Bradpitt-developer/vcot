@@ -56,6 +56,7 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
   const [remarks, setRemarks] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [foldingStatus, setFoldingStatus] = useState<FoldingStatus | null>(null);
+  const [foldingPcs, setFoldingPcs] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const operationMap = useMemo(
@@ -125,9 +126,17 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
     : undefined;
 
   const isFoldingStep = selectedOperation?.name.toLowerCase() === "folding";
+  const foldingPcsNumber = Number(foldingPcs);
+  const foldingPcsValid =
+    !isFoldingStep ||
+    (foldingPcs.trim() !== "" &&
+      Number.isInteger(foldingPcsNumber) &&
+      foldingPcsNumber >= 1 &&
+      foldingPcsNumber <= (activeLot?.quantity ?? 0));
 
   useEffect(() => {
     setFoldingStatus(null);
+    setFoldingPcs("");
   }, [operationId, activeLot?.id]);
 
   useEffect(() => {
@@ -279,6 +288,13 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
       return;
     }
 
+    if (!foldingPcsValid) {
+      setLotError(
+        `Enter ${foldingStatus === "unfinished" ? "unfinished" : "finished"} pieces from 1 to ${activeLot.quantity}.`
+      );
+      return;
+    }
+
     setSubmitting(true);
     setLotError(null);
 
@@ -288,13 +304,14 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
         employeeId,
         operationId,
         ...(isFoldingStep && foldingStatus ? { foldingStatus } : {}),
+        ...(isFoldingStep ? { foldingPcs: foldingPcsNumber } : {}),
       });
 
       showToast(
         updated.status === "completed"
           ? foldingStatus === "unfinished"
-            ? `Lot ${updated.lotNo} completed with unfinished folding.`
-            : `Lot ${updated.lotNo} completed.`
+            ? `Lot ${updated.lotNo} completed (${foldingPcsNumber} unfinished folding).`
+            : `Lot ${updated.lotNo} completed (${foldingPcsNumber} finished folding).`
           : `${selectedOperation?.name || "Step"} saved for lot ${updated.lotNo}.`,
         "success"
       );
@@ -444,8 +461,8 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
               <View style={styles.foldingOptions}>
                 {(
                   [
-                    { value: "finished", label: "Finished folding", hint: "Folding fully done" },
-                    { value: "unfinished", label: "Unfinished folding", hint: "Mark as unfinished" },
+                    { value: "finished", label: "Finished folding", hint: "Enter finished pcs" },
+                    { value: "unfinished", label: "Unfinished folding", hint: "Enter unfinished pcs" },
                   ] as const
                 ).map((option) => {
                   const selected = foldingStatus === option.value;
@@ -456,6 +473,7 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
                       accessibilityState={{ selected }}
                       onPress={() => {
                         setFoldingStatus(option.value);
+                        setFoldingPcs("");
                         setLotError(null);
                       }}
                       style={({ pressed }) => [
@@ -480,6 +498,26 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
             </View>
           ) : null}
 
+          {isFoldingStep && foldingStatus ? (
+            <TextField
+              label={
+                foldingStatus === "finished"
+                  ? "Finished pieces"
+                  : "Unfinished pieces"
+              }
+              required
+              hint={`Out of ${activeLot?.quantity ?? 0} pcs`}
+              placeholder={`1 to ${activeLot?.quantity ?? 0}`}
+              keyboardType="number-pad"
+              maxLength={7}
+              value={foldingPcs}
+              onChangeText={(value) => {
+                setFoldingPcs(value.replace(/\D/g, "").slice(0, 7));
+                setLotError(null);
+              }}
+            />
+          ) : null}
+
           <PrimaryButton
             label={
               availableOperations.length > 0
@@ -492,7 +530,8 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
               !employeeId ||
               !operationId ||
               availableOperations.length === 0 ||
-              (isFoldingStep && !foldingStatus)
+              (isFoldingStep && !foldingStatus) ||
+              !foldingPcsValid
             }
           />
         </View>

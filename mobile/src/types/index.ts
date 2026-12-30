@@ -70,6 +70,7 @@ export type WorkEntry = {
   department: Department;
   createdAt: string;
   foldingStatus?: FoldingStatus | null;
+  foldingPcs?: number | null;
 };
 
 export type LoginResult = {
@@ -417,6 +418,7 @@ export type DataSource = {
     employeeId: string;
     operationId: string;
     foldingStatus?: FoldingStatus;
+    foldingPcs?: number;
   }): Promise<ProductionLot>;
   managerEntries(limit?: number): Promise<WorkEntry[]>;
   createWorkEntry(input: CreateWorkEntryInput): Promise<WorkEntry>;

@@ -79,6 +79,9 @@ export function toEntry(row: WorkEntryRow): WorkEntry {
     department: row.department,
     createdAt: toIso(row.created_at),
     foldingStatus: row.folding_status ?? null,
+    foldingPcs: row.folding_pcs === null || row.folding_pcs === undefined
+      ? null
+      : Number(row.folding_pcs),
   };
 }
 

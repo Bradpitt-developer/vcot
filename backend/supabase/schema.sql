@@ -149,7 +149,8 @@ CREATE TABLE IF NOT EXISTS public.work_entries (
 
 ALTER TABLE public.work_entries
   ADD COLUMN IF NOT EXISTS production_lot_id uuid,
-  ADD COLUMN IF NOT EXISTS folding_status text;
+  ADD COLUMN IF NOT EXISTS folding_status text,
+  ADD COLUMN IF NOT EXISTS folding_pcs integer;
 
 DO $$
 BEGIN
@@ -166,6 +167,13 @@ BEGIN
     ALTER TABLE public.work_entries
       ADD CONSTRAINT work_entries_folding_status_check
       CHECK (folding_status IS NULL OR folding_status IN ('finished', 'unfinished'));
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'work_entries_folding_pcs_check'
+  ) THEN
+    ALTER TABLE public.work_entries
+      ADD CONSTRAINT work_entries_folding_pcs_check
+      CHECK (folding_pcs IS NULL OR (folding_pcs > 0 AND folding_pcs <= 1000000));
   END IF;
 END
 $$;
