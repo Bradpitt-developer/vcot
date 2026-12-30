@@ -176,7 +176,7 @@ async function loadLotReportRows(
          )
        )
      ORDER BY report_date DESC, lot_number`,
-    [input.status, departmentParam, input.from, input.to],
+    [input.status === "completed" ? "completed" : "active", departmentParam, input.from, input.to],
   );
 
   const records: LotReportRecord[] = lotsResult.rows.map((lot) => ({
