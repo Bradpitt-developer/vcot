@@ -144,7 +144,9 @@ async function loadCompletedLotFolding(
     updated_at: import("../types").Timestamp;
     employee_name: string;
   }>(
-    `SELECT w.id, w.folding_status, w.folding_pcs, w.updated_at, emp.name AS employee_name
+    `SELECT w.id, w.folding_status, w.folding_pcs,
+            w.created_at AS updated_at,
+            emp.name AS employee_name
      FROM work_entries w
      JOIN operations o ON o.id = w.operation_id
      JOIN employees emp ON emp.id = w.employee_id
@@ -821,7 +823,7 @@ router.patch(
 
       await client.query(
         `UPDATE work_entries
-         SET folding_status = $1, folding_pcs = $2, updated_at = NOW()
+         SET folding_status = $1, folding_pcs = $2
          WHERE id = $3`,
         [nextStatus, nextPcs, entry.id],
       );

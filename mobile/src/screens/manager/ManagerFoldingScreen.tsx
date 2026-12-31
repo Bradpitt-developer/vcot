@@ -169,7 +169,7 @@ export function ManagerFoldingScreen({ onBack }: { onBack: () => void }) {
             />
             <View style={styles.metaRow}>
               <View style={styles.metaItem}>
-                <FieldLabel label="Date" hint="Automatic · last updated" />
+                <FieldLabel label="Date" hint="Automatic · folding date" />
                 <View style={styles.readOnlyPill}>
                   <Text style={styles.readOnlyText}>{formatDateTime(record.updatedAt)}</Text>
                 </View>
