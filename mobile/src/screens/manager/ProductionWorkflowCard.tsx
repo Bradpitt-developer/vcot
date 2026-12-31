@@ -57,6 +57,10 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
   const [quantity, setQuantity] = useState(1);
   const [foldingStatus, setFoldingStatus] = useState<FoldingStatus | null>(null);
   const [foldingPcs, setFoldingPcs] = useState("");
+  const [dumpEmployeeId, setDumpEmployeeId] = useState<string | null>(null);
+  const [dumpCompletedInput, setDumpCompletedInput] = useState("");
+  const [dumpSaving, setDumpSaving] = useState(false);
+  const [dumpError, setDumpError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const operationMap = useMemo(
@@ -131,12 +135,14 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
     !isFoldingStep ||
     (foldingPcs.trim() !== "" &&
       Number.isInteger(foldingPcsNumber) &&
-      foldingPcsNumber >= 1 &&
+      foldingPcsNumber >= 0 &&
       foldingPcsNumber <= (activeLot?.quantity ?? 0));
 
   useEffect(() => {
     setFoldingStatus(null);
     setFoldingPcs("");
+    setDumpCompletedInput("");
+    setDumpError(null);
   }, [operationId, activeLot?.id]);
 
   useEffect(() => {
@@ -221,6 +227,13 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
 
     if (!lotNo.trim()) {
       setLotError("Enter the lot number.");
+      return;
+    }
+
+    if (/^\d{4,}$/.test(lotNo.trim()) && Number(lotNo.trim()) % 1000 === 0) {
+      setLotError(
+        `Lot number ${lotNo.trim()} is reserved for a dump lot. Choose another lot number.`
+      );
       return;
     }
 
@@ -329,6 +342,45 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
     }
   }
 
+  async function handleDumpEntry() {
+    if (!activeLot?.isDumpLot) return;
+    setDumpError(null);
+    if (!dumpEmployeeId) {
+      setDumpError("Select an employee.");
+      return;
+    }
+    if (
+      !/^\d+$/.test(dumpCompletedInput.trim()) ||
+      Number(dumpCompletedInput) > (activeLot.dumpUncompleted ?? 0)
+    ) {
+      setDumpError(
+        `Enter a whole number from 0 to ${activeLot.dumpUncompleted ?? 0}.`
+      );
+      return;
+    }
+    const completedQuantity = Number(dumpCompletedInput);
+    setDumpSaving(true);
+    try {
+      const result = await data.dumpLotEntry(activeLot.id, {
+        employeeId: dumpEmployeeId,
+        completedQuantity,
+      });
+      setActiveLot(result.lot);
+      setDumpCompletedInput("");
+      showToast(
+        completedQuantity > 0
+          ? `Added ${completedQuantity} pcs to dump lot ${result.lot.lotNo}.`
+          : `No pieces added to dump lot ${result.lot.lotNo}.`,
+        "success"
+      );
+      onSaved();
+    } catch (entryError) {
+      setDumpError(errorMessage(entryError));
+    } finally {
+      setDumpSaving(false);
+    }
+  }
+
   const shownLotNo = lotNo.trim();
   const completed = new Set(activeLot?.completedOperations || []);
 
@@ -383,7 +435,88 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
         </View>
       ) : null}
 
-      {activeLot ? (
+      {activeLot?.isDumpLot ? (
+        <View style={styles.stepSection}>
+          <View style={styles.divider} />
+          <View style={styles.stepHeader}>
+            <View>
+              <Text style={styles.stepEyebrow}>DUMP LOT</Text>
+              <Text style={styles.stepTitle}>Record completed folding</Text>
+            </View>
+            <View style={styles.lockedQuantity}>
+              <Lock size={13} color={colors.muted} strokeWidth={2.4} />
+              <Text style={styles.lockedQuantityText}>{activeLot.quantity} pcs total</Text>
+            </View>
+          </View>
+
+          <View style={styles.progressList}>
+            <View style={styles.progressStep}>
+              <CheckCircle2 size={14} color={colors.primary} strokeWidth={2.2} />
+              <Text style={styles.progressStepDone}>Completed</Text>
+            </View>
+            <View style={[styles.progressStep, styles.progressStepLocked]}>
+              <Lock size={13} color={colors.disabled} strokeWidth={2.2} />
+              <Text style={styles.progressStepTextLocked}>Uncompleted (auto)</Text>
+            </View>
+          </View>
+          <Text style={styles.hint}>All other operations are disabled for a dump lot.</Text>
+
+          <View style={styles.metaRow}>
+            <View style={styles.metaItem}>
+              <FieldLabel label="Completed" hint="Total so far" />
+              <View style={styles.readOnlyPill}>
+                <Text style={styles.readOnlyText}>{activeLot.dumpCompleted ?? 0} pcs</Text>
+              </View>
+            </View>
+            <View style={styles.metaItem}>
+              <FieldLabel label="Uncompleted" hint="Automatic" />
+              <View style={styles.readOnlyPill}>
+                <Text style={styles.readOnlyText}>{activeLot.dumpUncompleted ?? 0} pcs</Text>
+              </View>
+            </View>
+          </View>
+
+          <SelectField
+            label="Assign employee"
+            required
+            placeholder="Select employee"
+            value={dumpEmployeeId}
+            options={home.employees.map((employee) => ({
+              value: employee.id,
+              label: employee.name,
+              hint: employee.operations.map((operation) => operation.name).join(", "),
+            }))}
+            onChange={(value) => {
+              setDumpEmployeeId(value);
+              setDumpError(null);
+            }}
+            emptyText="No employees available."
+            icon={<UserRound size={17} color={colors.muted} strokeWidth={2} />}
+          />
+
+          <TextField
+            label="Completed quantity"
+            required
+            hint={`Whole number, 0 to ${activeLot.dumpUncompleted ?? 0}`}
+            placeholder="e.g. 12"
+            keyboardType="number-pad"
+            maxLength={7}
+            value={dumpCompletedInput}
+            onChangeText={(value) => {
+              setDumpCompletedInput(value.replace(/\D/g, "").slice(0, 7));
+              setDumpError(null);
+            }}
+          />
+          {dumpError ? <ErrorBanner message={dumpError} /> : null}
+          <PrimaryButton
+            label="Add completed quantity"
+            icon={<CheckCircle2 size={17} color={colors.white} />}
+            loading={dumpSaving}
+            disabled={!dumpEmployeeId || dumpCompletedInput.trim() === ""}
+            onPress={() => void handleDumpEntry()}
+          />
+        </View>
+      ) : activeLot ? (
         <View style={styles.stepSection}>
           <View style={styles.divider} />
           <View style={styles.stepHeader}>
@@ -818,6 +951,33 @@ const styles = StyleSheet.create({
   },
   columnField: {
     flex: 1,
+  },
+  metaRow: {
+    flexDirection: "row",
+    gap: spacing.md,
+  },
+  metaItem: {
+    flex: 1,
+    gap: spacing.xs,
+  },
+  readOnlyPill: {
+    minHeight: 42,
+    borderRadius: radii.md,
+    backgroundColor: colors.canvas,
+    borderWidth: 1,
+    borderColor: colors.lineSoft,
+    justifyContent: "center",
+    paddingHorizontal: spacing.md,
+  },
+  readOnlyText: {
+    fontSize: 12.5,
+    fontWeight: "700",
+    color: colors.body,
+  },
+  hint: {
+    fontSize: 11,
+    lineHeight: 16,
+    color: colors.muted,
   },
   foldingChoice: {
     gap: spacing.sm,

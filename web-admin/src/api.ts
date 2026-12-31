@@ -25,6 +25,7 @@ export type ProductionLot = {
   id: string; lotNo: string; department: Department; managerName: string;
   managerUsername: string; meter: number; area: number; width: number; panel: number;
   remarks: string | null; quantity: number; status: "active" | "completed";
+  isDumpLot: boolean; dumpCompleted?: number | null; dumpUncompleted?: number | null;
   entryCount: number; createdAt: string; completedOperations: string[];
 };
 export type DashboardData = {

@@ -16,6 +16,7 @@ import type {
   WorkEntryRow,
 } from "../types";
 import { activitySummary, recordActivity } from "../utils/activity";
+import { isReservedLotNumber, reservedLotError } from "../utils/dump-lot";
 import { asyncHandler } from "../utils/http";
 import { ENTRY_SELECT, TODAY_FILTER } from "../utils/queries";
 import {
@@ -1184,7 +1185,7 @@ router.get(
               p.meter::double precision AS meter,
               p.width::double precision AS width,
               p.panel::double precision AS panel,
-              p.remarks, p.quantity, p.status, p.created_at, p.updated_at, p.completed_at,
+              p.remarks, p.quantity, p.status, p.is_dump_lot, p.created_at, p.updated_at, p.completed_at,
               s.name AS manager_name,
               s.username AS manager_username,
               s.department AS manager_department,
@@ -1269,15 +1270,25 @@ router.patch(
       await client.query("BEGIN");
 
       const existing = await client.query<
-        Pick<AdminProductionLotRow, "id" | "lot_number" | "department" | "status" | "quantity">
+        Pick<AdminProductionLotRow, "id" | "lot_number" | "department" | "status" | "quantity" | "is_dump_lot">
       >(
-        "SELECT id, lot_number, department, status, quantity FROM production_lots WHERE id = $1 FOR UPDATE",
+        "SELECT id, lot_number, department, status, quantity, is_dump_lot FROM production_lots WHERE id = $1 FOR UPDATE",
         [lotId],
       );
 
       if (!existing.rows[0]) {
         await client.query("ROLLBACK");
         return res.status(404).json({ error: "Production lot not found." });
+      }
+      if (existing.rows[0].is_dump_lot) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({
+          error: "Dump lots cannot be renamed or edited directly. Their quantities are managed from uncompleted folding.",
+        });
+      }
+      if (lotNo && isReservedLotNumber(lotNo)) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: reservedLotError(lotNo) });
       }
 
       if (lotNo && existing.rows[0].status === "active") {
@@ -1419,9 +1430,9 @@ router.delete(
       await client.query("BEGIN");
 
       const existing = await client.query<
-        Pick<AdminProductionLotRow, "id" | "lot_number" | "status" | "department" | "quantity">
+        Pick<AdminProductionLotRow, "id" | "lot_number" | "status" | "department" | "quantity" | "is_dump_lot">
       >(
-        "SELECT id, lot_number, status, department, quantity FROM production_lots WHERE id = $1 FOR UPDATE",
+        "SELECT id, lot_number, status, department, quantity, is_dump_lot FROM production_lots WHERE id = $1 FOR UPDATE",
         [lotId],
       );
 
@@ -1429,6 +1440,10 @@ router.delete(
       if (!lot) {
         await client.query("ROLLBACK");
         return res.status(404).json({ error: "Production lot not found." });
+      }
+      if (lot.is_dump_lot) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: "Dump lots cannot be deleted." });
       }
 
       if (lot.status !== "active") {

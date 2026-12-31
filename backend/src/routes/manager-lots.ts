@@ -10,6 +10,14 @@ import type {
   ProductionLotRow,
 } from "../types";
 import { activitySummary, recordActivity } from "../utils/activity";
+import {
+  DumpLotError,
+  isReservedLotNumber,
+  loadDumpInfo,
+  lotSeriesBase,
+  reservedLotError,
+  syncDumpContribution,
+} from "../utils/dump-lot";
 import { asyncHandler } from "../utils/http";
 import {
   allowsStepAndLot,
@@ -60,7 +68,7 @@ async function loadLotsWithProgress(department: string) {
             meter::double precision AS meter,
             width::double precision AS width,
             panel::double precision AS panel,
-            remarks, quantity, status, created_at, updated_at, completed_at
+            remarks, quantity, status, is_dump_lot, created_at, updated_at, completed_at
      FROM production_lots
      WHERE department = $1 AND status = 'active'
      ORDER BY created_at ASC`,
@@ -85,8 +93,34 @@ async function loadLotsWithProgress(department: string) {
     completedByLot.set(step.production_lot_id, names);
   }
 
+  const dumpIds = lotResult.rows
+    .filter((lot) => lot.is_dump_lot)
+    .map((lot) => lot.id);
+  const dumpCompletedResult = dumpIds.length
+    ? await pool.query<{ production_lot_id: string; completed: number | string }>(
+        `SELECT w.production_lot_id, COALESCE(SUM(w.quantity), 0)::int AS completed
+         FROM work_entries w
+         JOIN operations o ON o.id = w.operation_id
+         WHERE w.production_lot_id = ANY($1::uuid[]) AND lower(o.name) = 'completed'
+         GROUP BY w.production_lot_id`,
+        [dumpIds],
+      )
+    : { rows: [] as Array<{ production_lot_id: string; completed: number | string }> };
+  const dumpCompleted = new Map(
+    dumpCompletedResult.rows.map((row) => [row.production_lot_id, Number(row.completed)]),
+  );
+
   return lotResult.rows.map((lot) =>
-    toProductionLot(lot, completedByLot.get(lot.id) ?? []),
+    toProductionLot(
+      lot,
+      completedByLot.get(lot.id) ?? [],
+      lot.is_dump_lot
+        ? {
+            completed: dumpCompleted.get(lot.id) ?? 0,
+            uncompleted: Math.max(0, Number(lot.quantity) - (dumpCompleted.get(lot.id) ?? 0)),
+          }
+        : null,
+    ),
   );
 }
 
@@ -123,7 +157,7 @@ async function loadCompletedLotFolding(
             meter::double precision AS meter,
             width::double precision AS width,
             panel::double precision AS panel,
-            remarks, quantity, status, created_at, updated_at, completed_at
+            remarks, quantity, status, is_dump_lot, created_at, updated_at, completed_at
      FROM production_lots
      WHERE department = $1 AND status = 'completed'
        AND lower(lot_number) = lower($2)
@@ -213,7 +247,7 @@ router.get(
               meter::double precision AS meter,
                 width::double precision AS width,
               panel::double precision AS panel,
-              remarks, quantity, status, created_at, updated_at, completed_at
+              remarks, quantity, status, is_dump_lot, created_at, updated_at, completed_at
        FROM production_lots
        WHERE department = $1
          AND status = 'active'
@@ -233,10 +267,12 @@ router.get(
       [lot.id],
     );
 
+    const dump = lot.is_dump_lot ? await loadDumpInfo(pool, lot.id) : null;
     return res.json({
       lot: toProductionLot(
         lot,
         steps.rows.map((step) => step.operation_name),
+        dump ? { completed: dump.completed, uncompleted: dump.uncompleted } : null,
       ),
     });
   }),
@@ -283,6 +319,9 @@ router.post(
       return res.status(400).json({
         error: "Lot number is required (maximum 40 characters).",
       });
+    }
+    if (isReservedLotNumber(lotNumber)) {
+      return res.status(400).json({ error: reservedLotError(lotNumber) });
     }
     if (remarks.length > 300) {
       return res.status(400).json({
@@ -370,7 +409,7 @@ router.post(
                    meter::double precision AS meter,
                           width::double precision AS width,
                    panel::double precision AS panel,
-                   remarks, quantity, status, created_at, updated_at, completed_at`,
+                   remarks, quantity, status, is_dump_lot, created_at, updated_at, completed_at`,
         [
           scope.id,
           scope.department,
@@ -487,7 +526,7 @@ router.post(
                 meter::double precision AS meter,
                     width::double precision AS width,
                 panel::double precision AS panel,
-                remarks, quantity, status, created_at, updated_at, completed_at
+                remarks, quantity, status, is_dump_lot, created_at, updated_at, completed_at
          FROM production_lots
          WHERE id = $1 AND department = $2
          FOR UPDATE`,
@@ -609,10 +648,10 @@ router.post(
         } else {
           const parsed = Number(foldingPcsInput);
           const label = foldingStatus === "finished" ? "finished" : "unfinished";
-          if (!Number.isInteger(parsed) || parsed < 1 || parsed > lot.quantity) {
+          if (!Number.isInteger(parsed) || parsed < 0 || parsed > lot.quantity) {
             await client.query("ROLLBACK");
             return res.status(400).json({
-              error: `Enter how many pieces are ${label} (1 to ${lot.quantity}).`,
+              error: `Enter how many pieces are ${label} (0 to ${lot.quantity}).`,
             });
           }
           foldingPcs = parsed;
@@ -636,6 +675,22 @@ router.post(
         ],
       );
 
+      if (guidedName === "Folding") {
+        const counts = foldingCountsFromEntry(
+          foldingStatus,
+          foldingPcs,
+          lot.quantity,
+        );
+        await syncDumpContribution(
+          client,
+          lot,
+          0,
+          counts.unfinishedFolding,
+          scope.id,
+          getAuthenticatedUser(req),
+        );
+      }
+
       let updatedLot = lot;
       const newCompleted = [...completed, operation.name];
       const newState = guidedWorkflowState(newCompleted);
@@ -651,7 +706,7 @@ router.post(
                      meter::double precision AS meter,
                               width::double precision AS width,
                      panel::double precision AS panel,
-                     remarks, quantity, status, created_at, updated_at, completed_at`,
+                     remarks, quantity, status, is_dump_lot, created_at, updated_at, completed_at`,
           [lot.id],
         );
         updatedLot = completed.rows[0] ?? updatedLot;
@@ -664,7 +719,7 @@ router.post(
                      meter::double precision AS meter,
                               width::double precision AS width,
                      panel::double precision AS panel,
-                     remarks, quantity, status, created_at, updated_at, completed_at`,
+                     remarks, quantity, status, is_dump_lot, created_at, updated_at, completed_at`,
           [lot.id],
         );
         updatedLot = touched.rows[0] ?? updatedLot;
@@ -702,6 +757,9 @@ router.post(
       return res.status(201).json({ lot: toProductionLot(updatedLot, newCompleted) });
     } catch (error) {
       await client.query("ROLLBACK");
+      if (error instanceof DumpLotError) {
+        return res.status(error.status).json({ error: error.message });
+      }
       throw error;
     } finally {
       client.release();
@@ -738,7 +796,7 @@ router.patch(
                 meter::double precision AS meter,
                 width::double precision AS width,
                 panel::double precision AS panel,
-                remarks, quantity, status, created_at, updated_at, completed_at
+                remarks, quantity, status, is_dump_lot, created_at, updated_at, completed_at
          FROM production_lots
          WHERE id = $1 AND department = $2 AND status = 'completed'
          FOR UPDATE`,
@@ -828,6 +886,15 @@ router.patch(
         [nextStatus, nextPcs, entry.id],
       );
 
+      await syncDumpContribution(
+        client,
+        lot,
+        before.unfinishedFolding,
+        unfinishedFolding,
+        scope.id,
+        getAuthenticatedUser(req),
+      );
+
       await recordActivity(client, {
         actor: getAuthenticatedUser(req),
         action: "edit",
@@ -859,6 +926,162 @@ router.patch(
       });
     } catch (error) {
       await client.query("ROLLBACK");
+      if (error instanceof DumpLotError) {
+        return res.status(error.status).json({ error: error.message });
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }),
+);
+
+router.post(
+  "/lots/:lotId/dump-entry",
+  asyncHandler(async (req, res) => {
+    const scope = requestManagerScope(req, res);
+    if (!scope) return;
+    const lotId = String(req.params.lotId || "").trim();
+    const body = bodyOf(req);
+    const employeeId = String(body.employeeId || "").trim();
+    const completedQuantity = Number(body.completedQuantity);
+
+    if (!isUuid(lotId)) {
+      return res.status(400).json({ error: "Invalid lot ID." });
+    }
+    if (!isUuid(employeeId)) {
+      return res.status(400).json({ error: "Please select an employee." });
+    }
+    if (
+      body.completedQuantity === undefined ||
+      body.completedQuantity === null ||
+      !Number.isInteger(completedQuantity) ||
+      completedQuantity < 0
+    ) {
+      return res.status(400).json({
+        error: "Completed quantity must be a whole number, 0 or more.",
+      });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+
+      const lotResult = await client.query<ProductionLotRow>(
+        `SELECT id, manager_id, department, lot_number,
+                meter::double precision AS meter,
+                width::double precision AS width,
+                panel::double precision AS panel,
+                remarks, quantity, status, is_dump_lot, created_at, updated_at, completed_at
+         FROM production_lots
+         WHERE id = $1 AND department = $2 AND is_dump_lot = true
+         FOR UPDATE`,
+        [lotId, scope.department],
+      );
+      const lot = lotResult.rows[0];
+      if (!lot) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "Dump lot not found." });
+      }
+
+      const assignments = await loadManagerAssignments(client, scope.id);
+      if (!allowsStepAndLot(assignments, "Folding", lot.lot_number)) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({
+          error: "Your admin has not assigned the Folding work step and lot number to you.",
+        });
+      }
+
+      const employeeResult = await client.query<{
+        id: string;
+        name: string;
+        department: string;
+        is_active: boolean;
+      }>(`SELECT id, name, department, is_active FROM employees WHERE id = $1`, [employeeId]);
+      const employee = employeeResult.rows[0];
+      if (!employee || !employee.is_active || employee.department !== scope.department) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({
+          error: "That employee is not available in your section.",
+        });
+      }
+
+      const info = await loadDumpInfo(client, lot.id);
+      if (!info) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "Dump lot not found." });
+      }
+      if (completedQuantity > info.uncompleted) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({
+          error: `Completed cannot be more than the remaining uncompleted quantity (${info.uncompleted}).`,
+        });
+      }
+
+      if (completedQuantity > 0) {
+        const operationResult = await client.query<{ id: string }>(
+          `SELECT id FROM operations
+           WHERE department = $1 AND is_active = true AND lower(name) = 'completed'
+           LIMIT 1`,
+          [scope.department],
+        );
+        const operation = operationResult.rows[0];
+        if (!operation) {
+          await client.query("ROLLBACK");
+          return res.status(503).json({
+            error: "Completed operation is not configured. Re-run the database schema.",
+          });
+        }
+        await client.query(
+          `INSERT INTO work_entries
+             (employee_id, manager_id, operation_id, department, lot_no, quantity, production_lot_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [
+            employee.id,
+            scope.id,
+            operation.id,
+            scope.department,
+            lot.lot_number,
+            completedQuantity,
+            lot.id,
+          ],
+        );
+        await client.query(`UPDATE production_lots SET updated_at = NOW() WHERE id = $1`, [lot.id]);
+
+        await recordActivity(client, {
+          actor: getAuthenticatedUser(req),
+          action: "edit",
+          area: "Production lots",
+          entityType: "dump lot entry",
+          department: scope.department,
+          lotNo: lot.lot_number,
+          oldValue: activitySummary({
+            "dump completed": info.completed,
+            "dump uncompleted": info.uncompleted,
+          }),
+          newValue: activitySummary({
+            "dump completed": info.completed + completedQuantity,
+            "dump uncompleted": Math.max(0, info.uncompleted - completedQuantity),
+            employee: employee.name,
+            pcs: completedQuantity,
+          }),
+        });
+      }
+
+      await client.query("COMMIT");
+      const updated = await loadDumpInfo(pool, lot.id);
+      return res.json({
+        lot: toProductionLot(lot, [], {
+          completed: updated?.completed ?? info.completed + completedQuantity,
+          uncompleted: updated?.uncompleted ?? Math.max(0, info.uncompleted - completedQuantity),
+        }),
+        dump: updated,
+      });
+    } catch (error) {
+      await client.query("ROLLBACK");
+      if (error instanceof DumpLotError) {
+        return res.status(error.status).json({ error: error.message });
+      }
       throw error;
     } finally {
       client.release();

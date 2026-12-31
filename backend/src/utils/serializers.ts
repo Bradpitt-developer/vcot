@@ -88,8 +88,10 @@ export function toEntry(row: WorkEntryRow): WorkEntry {
 export function toProductionLot(
   row: ProductionLotRow,
   completedOperationNames: string[],
+  dump?: { completed: number; uncompleted: number } | null,
 ): ProductionLot {
   const workflow = guidedWorkflowState(completedOperationNames);
+  const isDumpLot = Boolean(row.is_dump_lot);
 
   return {
     id: row.id,
@@ -107,6 +109,9 @@ export function toProductionLot(
     availableOperations: workflow.availableOperations,
     createdAt: toIso(row.created_at),
     completedAt: toNullableIso(row.completed_at),
+    isDumpLot,
+    dumpCompleted: isDumpLot ? (dump?.completed ?? 0) : null,
+    dumpUncompleted: isDumpLot ? (dump?.uncompleted ?? Number(row.quantity)) : null,
   };
 }
 

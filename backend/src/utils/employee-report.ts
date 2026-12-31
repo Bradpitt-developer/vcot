@@ -33,6 +33,7 @@ type LotReportRecord = {
   meter: number;
   quantity: number;
   remarks: string | null;
+  is_dump_lot: boolean;
   report_date: Date | string;
   employeeByOperation: Map<string, string>;
   completedSteps: string[];
@@ -155,10 +156,11 @@ async function loadLotReportRows(
     meter: number;
     quantity: number;
     remarks: string | null;
+    is_dump_lot: boolean;
     report_date: Date | string;
   }>(
     `SELECT id, department, lot_number,
-            meter::double precision AS meter, quantity, remarks,
+            meter::double precision AS meter, quantity, remarks, is_dump_lot,
             COALESCE(completed_at, updated_at) AS report_date
      FROM production_lots
      WHERE status = $1
@@ -269,6 +271,7 @@ async function loadLotReportRows(
           meter: 0,
           quantity: Number(entry.total_pcs),
           remarks: null,
+          is_dump_lot: false,
           report_date: entry.first_at,
           employeeByOperation: new Map(),
           completedSteps: [],
@@ -356,9 +359,11 @@ function setupLotSheet(
     worksheet.getCell(excelRow, 3).value = row.meter;
     worksheet.getCell(excelRow, 4).value = row.quantity;
     worksheet.getCell(excelRow, 5).value = departmentLabel(row.department);
-    worksheet.getCell(excelRow, 6).value = row.completedSteps.length
-      ? row.completedSteps.join(", ")
-      : "Not started";
+    worksheet.getCell(excelRow, 6).value = row.is_dump_lot
+      ? "Dump lot (completed entries recorded under Completed)"
+      : row.completedSteps.length
+        ? row.completedSteps.join(", ")
+        : "Not started";
     worksheet.getCell(excelRow, 6).alignment = { wrapText: true, vertical: "middle" };
 
     GUIDED_OPERATIONS.forEach((operation, operationIndex) => {

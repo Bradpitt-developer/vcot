@@ -100,8 +100,9 @@ CREATE TABLE IF NOT EXISTS public.production_lots (
   width numeric(12, 3) NOT NULL CHECK (width >= 0),
   panel numeric(12, 3) NOT NULL CHECK (panel >= 0),
   remarks text CHECK (remarks IS NULL OR char_length(trim(remarks)) <= 300),
-  quantity integer NOT NULL CHECK (quantity > 0 AND quantity <= 1000000),
+  quantity integer NOT NULL CHECK (quantity >= 0 AND quantity <= 1000000),
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed')),
+  is_dump_lot boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   completed_at timestamptz,
@@ -112,6 +113,13 @@ CREATE TABLE IF NOT EXISTS public.production_lots (
 -- Area measurement is no longer recorded anywhere.
 ALTER TABLE public.production_lots
   DROP COLUMN IF EXISTS area;
+ALTER TABLE public.production_lots
+  ADD COLUMN IF NOT EXISTS is_dump_lot boolean NOT NULL DEFAULT false;
+ALTER TABLE public.production_lots
+  DROP CONSTRAINT IF EXISTS production_lots_quantity_check;
+ALTER TABLE public.production_lots
+  ADD CONSTRAINT production_lots_quantity_check
+  CHECK (quantity >= 0 AND quantity <= 1000000);
 
 CREATE UNIQUE INDEX IF NOT EXISTS production_lots_active_lot_unique
   ON public.production_lots (department, lower(lot_number))
@@ -122,6 +130,34 @@ CREATE INDEX IF NOT EXISTS production_lots_manager_status_idx
 
 CREATE INDEX IF NOT EXISTS production_lots_department_status_idx
   ON public.production_lots (department, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS production_lots_dump_idx
+  ON public.production_lots (department, is_dump_lot, lot_number);
+
+-- ---------------------------------------------------------------------------
+-- Dump lot contributions (how many pieces each normal lot moved to a dump lot)
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.dump_lot_contributions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  dump_lot_id uuid NOT NULL REFERENCES public.production_lots (id) ON DELETE RESTRICT,
+  source_lot_id uuid NOT NULL REFERENCES public.production_lots (id) ON DELETE RESTRICT,
+  source_lot_no text NOT NULL,
+  pieces integer NOT NULL CHECK (pieces >= 0 AND pieces <= 1000000),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT dump_lot_contributions_unique
+    UNIQUE (dump_lot_id, source_lot_id)
+);
+
+CREATE INDEX IF NOT EXISTS dump_lot_contributions_dump_idx
+  ON public.dump_lot_contributions (dump_lot_id);
+CREATE INDEX IF NOT EXISTS dump_lot_contributions_source_idx
+  ON public.dump_lot_contributions (source_lot_id);
+
+-- Operation used to record completed pieces on a dump lot.
+INSERT INTO public.operations (name, department, is_active)
+VALUES ('Completed', 'PETTICOAT', true), ('Completed', 'RMG', true)
+ON CONFLICT (department, lower(name)) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
 -- Submitted production entries
@@ -571,6 +607,11 @@ CREATE TRIGGER production_lots_set_updated_at
   BEFORE UPDATE ON public.production_lots
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
+DROP TRIGGER IF EXISTS dump_lot_contributions_set_updated_at ON public.dump_lot_contributions;
+CREATE TRIGGER dump_lot_contributions_set_updated_at
+  BEFORE UPDATE ON public.dump_lot_contributions
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
 DROP TRIGGER IF EXISTS staff_users_set_updated_at ON public.staff_users;
 CREATE TRIGGER staff_users_set_updated_at
   BEFORE UPDATE ON public.staff_users
@@ -661,6 +702,7 @@ ALTER TABLE public.employees ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.operations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.work_entries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.production_lots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.dump_lot_contributions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.employee_operations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.transport_names ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.transport_sheets ENABLE ROW LEVEL SECURITY;
@@ -683,7 +725,8 @@ COMMENT ON TABLE public.employees IS 'Employees shown in the manager work-entry 
 COMMENT ON TABLE public.employee_operations IS 'Operation categories assigned to each employee.';
 COMMENT ON TABLE public.operations IS 'Department-specific operations shown in the manager dropdown.';
 COMMENT ON TABLE public.work_entries IS 'Production entries submitted by managers.';
-COMMENT ON TABLE public.production_lots IS 'Guided Petticoat production lot cycles from Cutting through Folding.';
+COMMENT ON TABLE public.production_lots IS 'Guided Petticoat production lot cycles from Cutting through Folding; is_dump_lot marks round-thousand dump lots.';
+COMMENT ON TABLE public.dump_lot_contributions IS 'Pieces moved from each normal lot to its thousand-series dump lot.';
 COMMENT ON TABLE public.transport_names IS 'Transport carrier names selectable on a transport sheet.';
 COMMENT ON TABLE public.transport_sheets IS 'Manager transport sheets with an automatic global serial and date.';
 COMMENT ON TABLE public.transport_entries IS 'Per-sheet LR/NAG/bale entries; bale count and Claimed/Unclaimed status are derived.';

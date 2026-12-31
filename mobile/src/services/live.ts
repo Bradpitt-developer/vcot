@@ -193,6 +193,16 @@ export const liveDataSource: DataSource = {
     return result.folding;
   },
 
+  async dumpLotEntry(
+    lotId: string,
+    input: { employeeId: string; completedQuantity: number }
+  ): Promise<{ lot: ProductionLot }> {
+    return request<{ lot: ProductionLot }>(
+      `/manager/lots/${encodeURIComponent(lotId)}/dump-entry`,
+      { method: "POST", body: input }
+    );
+  },
+
   async managerEntries(limit = 100): Promise<WorkEntry[]> {
     const result = await request<{ entries: WorkEntry[] }>(
       `/manager/entries?limit=${limit}`

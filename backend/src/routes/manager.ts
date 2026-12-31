@@ -16,6 +16,7 @@ import type {
   WorkEntryRow,
 } from "../types";
 import { activitySummary, recordActivity } from "../utils/activity";
+import { isReservedLotNumber, reservedLotError } from "../utils/dump-lot";
 import { asyncHandler } from "../utils/http";
 import {
   allowsStepAndLot,
@@ -152,6 +153,9 @@ router.post(
       return res
         .status(400)
         .json({ error: "Lot number is required (maximum 40 characters)." });
+    }
+    if (isReservedLotNumber(lotNo)) {
+      return res.status(400).json({ error: reservedLotError(lotNo) });
     }
     if (!isPositiveInteger(quantity) || quantity > 1_000_000) {
       return res.status(400).json({

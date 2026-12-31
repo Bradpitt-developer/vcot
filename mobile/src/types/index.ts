@@ -94,6 +94,9 @@ export type ProductionLot = {
   availableOperations: string[];
   createdAt: string;
   completedAt: string | null;
+  isDumpLot: boolean;
+  dumpCompleted: number | null;
+  dumpUncompleted: number | null;
 };
 
 export type CreateProductionLotInput = {
@@ -508,6 +511,11 @@ export type DataSource = {
   grnBaleOptions(baleNo: string): Promise<GrnBaleOption[]>;
   grns(limit?: number): Promise<Grn[]>;
   createGrn(bales: GrnBaleInput[]): Promise<GrnDetail>;
+
+  dumpLotEntry(
+    lotId: string,
+    input: { employeeId: string; completedQuantity: number }
+  ): Promise<{ lot: ProductionLot }>;
 
   gssConfig(): Promise<GssConfig>;
   gssMeterOptions(itemCode: string, shadeNo: string): Promise<GssMeterOption[]>;

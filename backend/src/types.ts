@@ -106,6 +106,9 @@ export interface ProductionLot {
   availableOperations: string[];
   createdAt: string;
   completedAt: string | null;
+  isDumpLot: boolean;
+  dumpCompleted: number | null;
+  dumpUncompleted: number | null;
 }
 
 export interface AdminProductionLot extends ProductionLot {
@@ -133,6 +136,7 @@ export interface ProductionLotRow {
   remarks: string | null;
   quantity: number;
   status: "active" | "completed";
+  is_dump_lot: boolean;
   created_at: Timestamp;
   completed_at: Timestamp | null;
 }

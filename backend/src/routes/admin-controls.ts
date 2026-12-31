@@ -4,6 +4,7 @@ import { pool } from "../db";
 import { getAuthenticatedUser, requireRole, authenticate } from "../middleware/auth";
 import type { ActivityRow, Department, TransportNameRow } from "../types";
 import { activitySummary, recordActivity, toActivity } from "../utils/activity";
+import { isReservedLotNumber, reservedLotError } from "../utils/dump-lot";
 import { loadAllAssignments, toManagerAssignment } from "../utils/manager-assignments";
 import { asyncHandler } from "../utils/http";
 import { buildTransportReportPdf } from "../utils/transport-pdf";
@@ -40,6 +41,9 @@ function parseOptionalLot(raw: unknown): string | null {
   const lot = raw.trim();
   if (lot.length < 1 || lot.length > 40 || !LOT_PATTERN.test(lot)) {
     throw Object.assign(new Error(LOT_ERROR), { status: 400 });
+  }
+  if (isReservedLotNumber(lot)) {
+    throw Object.assign(new Error(reservedLotError(lot)), { status: 400 });
   }
   return lot;
 }

@@ -900,6 +900,9 @@ export const demoDataSource: DataSource = {
       availableOperations: ["Interlock"],
       createdAt: now,
       completedAt: null,
+      isDumpLot: false,
+      dumpCompleted: null,
+      dumpUncompleted: null,
     };
 
     productionLots(db).push(lot);
@@ -1080,6 +1083,10 @@ export const demoDataSource: DataSource = {
       employeeName: entry.employeeName,
       updatedAt: entry.createdAt,
     };
+  },
+
+  async dumpLotEntry(): Promise<{ lot: ProductionLot }> {
+    throw new DemoError("Dump lots are available only in live mode.", 400);
   },
 
   async managerEntries(limit = 100) {

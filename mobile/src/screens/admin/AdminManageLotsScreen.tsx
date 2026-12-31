@@ -269,6 +269,12 @@ export function AdminManageLotsScreen({ navigation }: Props) {
       );
       return;
     }
+    if (/^\d{4,}$/.test(raw) && Number(raw) % 1000 === 0) {
+      setSaveError(
+        `Lot number ${raw} is reserved for a dump lot and cannot be used.`,
+      );
+      return;
+    }
 
     setSavingLotNoId(lot.id);
     setSaveError(null);
@@ -291,7 +297,7 @@ export function AdminManageLotsScreen({ navigation }: Props) {
   }
 
   async function deleteLot(lot: AdminProductionLot) {
-    if (lot.status !== "active") return;
+    if (lot.status !== "active" || lot.isDumpLot) return;
     const confirmed = await confirmAction({
       title: `Delete lot ${lot.lotNo}?`,
       message: `This uncompleted lot will be permanently deleted, and its ${lot.entryCount} saved production record${
@@ -567,6 +573,12 @@ export function AdminManageLotsScreen({ navigation }: Props) {
                           </View>
                         </View>
 
+                        {lot.isDumpLot ? (
+                          <Text style={styles.lotNoHint}>
+                            Dump lot · reserved number, managed automatically from uncompleted folding.
+                          </Text>
+                        ) : (
+                          <>
                         <View style={styles.lotNoEdit}>
                           <View style={styles.lotNoText}>
                             <Text style={styles.detailLabel}>Lot number</Text>
@@ -676,6 +688,8 @@ export function AdminManageLotsScreen({ navigation }: Props) {
                             </Pressable>
                           ) : null}
                         </View>
+                          </>
+                        )}
                       </View>
                     );
                   })}

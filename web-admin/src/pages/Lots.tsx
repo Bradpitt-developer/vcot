@@ -85,6 +85,14 @@ export default function Lots() {
       setError("Lot number can contain only digits and optional A/B at the front or back.");
       return;
     }
+    if (
+      field === "lotNo" &&
+      /^\d{4,}$/.test(draft.lotNo.trim()) &&
+      Number(draft.lotNo.trim()) % 1000 === 0
+    ) {
+      setError(`Lot number ${draft.lotNo.trim()} is reserved for a dump lot and cannot be used.`);
+      return;
+    }
     try {
       const result = await api.updateLot(lot.id, input, master.trim());
       setLots((current) => current.map((item) => (item.id === result.lot.id ? result.lot : item)));
@@ -94,7 +102,7 @@ export default function Lots() {
   }
 
   async function remove(lot: ProductionLot) {
-    if (lot.status !== "active") return;
+    if (lot.status !== "active" || lot.isDumpLot) return;
     if (!window.confirm(`Delete lot ${lot.lotNo} and its saved entries?`)) return;
     try {
       await api.deleteLot(lot.id, master.trim());
@@ -151,19 +159,25 @@ export default function Lots() {
           const draft = drafts[lot.id] || { lotNo: lot.lotNo, quantity: String(lot.quantity) };
           return (
             <div className="lot-card" key={lot.id}>
-              <div className="lot-title"><strong>Lot {lot.lotNo}</strong><span className={`pill ${lot.status === "completed" ? "active" : "disabled"}`}>{lot.status}</span></div>
+              <div className="lot-title"><strong>Lot {lot.lotNo}</strong>{lot.isDumpLot ? <span className="pill unfinished">Dump lot</span> : null}<span className={`pill ${lot.status === "completed" ? "active" : "disabled"}`}>{lot.status}</span></div>
               <div className="lot-meta">@{lot.managerUsername} · {lot.managerName}<br />{lot.entryCount} records · Meter {lot.meter} · Width {lot.width} · Panel {lot.panel}</div>
-              <div className="lot-edit">
-                <label>Lot no.</label>
-                <input value={draft.lotNo} onChange={(e) => setDrafts((current) => ({ ...current, [lot.id]: { ...draft, lotNo: e.target.value } }))} />
-                <button className="btn small" onClick={() => void save(lot, "lotNo")}>Save</button>
-              </div>
-              <div className="lot-edit">
-                <label>Pcs</label>
-                <input value={draft.quantity} inputMode="numeric" onChange={(e) => setDrafts((current) => ({ ...current, [lot.id]: { ...draft, quantity: e.target.value.replace(/[^0-9]/g, "") } }))} />
-                <button className="btn small" onClick={() => void save(lot, "quantity")}>Save</button>
-                {lot.status === "active" ? <button className="btn danger small" onClick={() => void remove(lot)}>Delete</button> : null}
-              </div>
+              {lot.isDumpLot ? (
+                <p className="hint">Reserved dump lot · completed {lot.dumpCompleted ?? 0} / uncompleted {lot.dumpUncompleted ?? lot.quantity} pcs. Managed automatically from uncompleted folding; cannot be renamed, edited or deleted.</p>
+              ) : (
+                <>
+                  <div className="lot-edit">
+                    <label>Lot no.</label>
+                    <input value={draft.lotNo} onChange={(e) => setDrafts((current) => ({ ...current, [lot.id]: { ...draft, lotNo: e.target.value } }))} />
+                    <button className="btn small" onClick={() => void save(lot, "lotNo")}>Save</button>
+                  </div>
+                  <div className="lot-edit">
+                    <label>Pcs</label>
+                    <input value={draft.quantity} inputMode="numeric" onChange={(e) => setDrafts((current) => ({ ...current, [lot.id]: { ...draft, quantity: e.target.value.replace(/[^0-9]/g, "") } }))} />
+                    <button className="btn small" onClick={() => void save(lot, "quantity")}>Save</button>
+                    {lot.status === "active" ? <button className="btn danger small" onClick={() => void remove(lot)}>Delete</button> : null}
+                  </div>
+                </>
+              )}
             </div>
           );
         })}
