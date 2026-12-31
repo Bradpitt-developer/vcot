@@ -382,6 +382,10 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
   }
 
   const shownLotNo = lotNo.trim();
+  const reservedLotWarning =
+    /^\d{4,}$/.test(shownLotNo) && Number(shownLotNo) % 1000 === 0
+      ? `Lot number ${shownLotNo} is reserved for a dump lot and cannot be used for regular work.`
+      : null;
   const completed = new Set(activeLot?.completedOperations || []);
 
   return (
@@ -742,6 +746,13 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
             <QuantityStepper value={quantity} onChange={setQuantity} />
           </View>
 
+          {reservedLotWarning ? (
+            <View style={styles.accessNotice}>
+              <Lock size={14} color={colors.warning} strokeWidth={2.2} />
+              <Text style={styles.accessNoticeText}>{reservedLotWarning}</Text>
+            </View>
+          ) : null}
+
           {!allowsStep("Cutting", shownLotNo || null) ? (
             <View style={styles.accessNotice}>
               <Lock size={14} color={colors.warning} strokeWidth={2.2} />
@@ -762,6 +773,7 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
               !width.trim() ||
               !panel.trim() ||
               !allowsStep("Cutting", shownLotNo || null) ||
+              Boolean(reservedLotWarning) ||
               quantity < 1 ||
               quantity > 1_000_000
             }

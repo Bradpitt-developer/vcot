@@ -538,6 +538,13 @@ router.post(
         await client.query("ROLLBACK");
         return res.status(404).json({ error: "Production lot not found." });
       }
+      if (lot.is_dump_lot) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({
+          error:
+            "Dump lots are reserved for uncompleted folding. Record completed pieces using the dump lot entry instead of regular work steps.",
+        });
+      }
       if (lot.status !== "active") {
         await client.query("ROLLBACK");
         return res.status(409).json({
