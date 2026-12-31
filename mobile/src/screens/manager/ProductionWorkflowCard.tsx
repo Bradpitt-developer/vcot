@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -55,8 +54,8 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
   const [panel, setPanel] = useState("");
   const [remarks, setRemarks] = useState("");
   const [quantity, setQuantity] = useState(1);
-  const [foldingStatus, setFoldingStatus] = useState<FoldingStatus | null>(null);
-  const [foldingPcs, setFoldingPcs] = useState("");
+  const [finishedInput, setFinishedInput] = useState("");
+  const [unfinishedInput, setUnfinishedInput] = useState("");
   const [dumpEmployeeId, setDumpEmployeeId] = useState<string | null>(null);
   const [dumpCompletedInput, setDumpCompletedInput] = useState("");
   const [dumpSaving, setDumpSaving] = useState(false);
@@ -130,17 +129,17 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
     : undefined;
 
   const isFoldingStep = selectedOperation?.name.toLowerCase() === "folding";
-  const foldingPcsNumber = Number(foldingPcs);
-  const foldingPcsValid =
+  const finishedNumber = Number(finishedInput);
+  const unfinishedNumber = Number(unfinishedInput);
+  const foldingSectionsValid =
     !isFoldingStep ||
-    (foldingPcs.trim() !== "" &&
-      Number.isInteger(foldingPcsNumber) &&
-      foldingPcsNumber >= 0 &&
-      foldingPcsNumber <= (activeLot?.quantity ?? 0));
+    (/^\d+$/.test(finishedInput.trim()) &&
+      /^\d+$/.test(unfinishedInput.trim()) &&
+      finishedNumber + unfinishedNumber === (activeLot?.quantity ?? -1));
 
   useEffect(() => {
-    setFoldingStatus(null);
-    setFoldingPcs("");
+    setFinishedInput("");
+    setUnfinishedInput("");
     setDumpCompletedInput("");
     setDumpError(null);
   }, [operationId, activeLot?.id]);
@@ -296,17 +295,17 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
       return;
     }
 
-    if (isFoldingStep && !foldingStatus) {
-      setLotError("Choose finished folding or unfinished folding.");
-      return;
-    }
-
-    if (!foldingPcsValid) {
+    if (!foldingSectionsValid) {
       setLotError(
-        `Enter ${foldingStatus === "unfinished" ? "unfinished" : "finished"} pieces from 1 to ${activeLot.quantity}.`
+        `Enter finished and unfinished folding pieces that add up to ${activeLot.quantity}.`
       );
       return;
     }
+
+    const foldingStatus: FoldingStatus =
+      unfinishedNumber === 0 ? "finished" : "unfinished";
+    const foldingPcs =
+      foldingStatus === "finished" ? finishedNumber : unfinishedNumber;
 
     setSubmitting(true);
     setLotError(null);
@@ -316,15 +315,12 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
         lotId: activeLot.id,
         employeeId,
         operationId,
-        ...(isFoldingStep && foldingStatus ? { foldingStatus } : {}),
-        ...(isFoldingStep ? { foldingPcs: foldingPcsNumber } : {}),
+        ...(isFoldingStep ? { foldingStatus, foldingPcs } : {}),
       });
 
       showToast(
         updated.status === "completed"
-          ? foldingStatus === "unfinished"
-            ? `Lot ${updated.lotNo} completed (${foldingPcsNumber} unfinished folding).`
-            : `Lot ${updated.lotNo} completed (${foldingPcsNumber} finished folding).`
+          ? `Lot ${updated.lotNo} completed (${finishedNumber} finished, ${unfinishedNumber} unfinished).`
           : `${selectedOperation?.name || "Step"} saved for lot ${updated.lotNo}.`,
         "success"
       );
@@ -593,66 +589,53 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
           />
 
           {isFoldingStep ? (
-            <View style={styles.foldingChoice}>
-              <FieldLabel label="Folding status" required />
-              <View style={styles.foldingOptions}>
-                {(
-                  [
-                    { value: "finished", label: "Finished folding", hint: "Enter finished pcs" },
-                    { value: "unfinished", label: "Unfinished folding", hint: "Enter unfinished pcs" },
-                  ] as const
-                ).map((option) => {
-                  const selected = foldingStatus === option.value;
-                  return (
-                    <Pressable
-                      key={option.value}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected }}
-                      onPress={() => {
-                        setFoldingStatus(option.value);
-                        setFoldingPcs("");
-                        setLotError(null);
-                      }}
-                      style={({ pressed }) => [
-                        styles.foldingOption,
-                        selected && styles.foldingOptionSelected,
-                        pressed && styles.foldingOptionPressed,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.foldingOptionLabel,
-                          selected && styles.foldingOptionLabelSelected,
-                        ]}
-                      >
-                        {option.label}
-                      </Text>
-                      <Text style={styles.foldingOptionHint}>{option.hint}</Text>
-                    </Pressable>
-                  );
-                })}
+            <View style={styles.foldingSections}>
+              <View style={styles.twoColumns}>
+                <TextField
+                  label="Finished folding"
+                  required
+                  hint="Enter finished pcs"
+                  placeholder="e.g. 50"
+                  keyboardType="number-pad"
+                  maxLength={7}
+                  value={finishedInput}
+                  onChangeText={(value) => {
+                    const cleaned = value.replace(/\D/g, "").slice(0, 7);
+                    setFinishedInput(cleaned);
+                    setUnfinishedInput(
+                      cleaned === ""
+                        ? ""
+                        : String(Math.max(0, activeLot.quantity - Number(cleaned)))
+                    );
+                    setLotError(null);
+                  }}
+                  containerStyle={styles.columnField}
+                />
+                <TextField
+                  label="Unfinished folding"
+                  required
+                  hint="Enter unfinished pcs"
+                  placeholder="e.g. 10"
+                  keyboardType="number-pad"
+                  maxLength={7}
+                  value={unfinishedInput}
+                  onChangeText={(value) => {
+                    const cleaned = value.replace(/\D/g, "").slice(0, 7);
+                    setUnfinishedInput(cleaned);
+                    setFinishedInput(
+                      cleaned === ""
+                        ? ""
+                        : String(Math.max(0, activeLot.quantity - Number(cleaned)))
+                    );
+                    setLotError(null);
+                  }}
+                  containerStyle={styles.columnField}
+                />
               </View>
+              <Text style={styles.hint}>
+                Enter pieces in either section; the other fills automatically. Both must add up to {activeLot.quantity} pcs.
+              </Text>
             </View>
-          ) : null}
-
-          {isFoldingStep && foldingStatus ? (
-            <TextField
-              label={
-                foldingStatus === "finished"
-                  ? "Finished pieces"
-                  : "Unfinished pieces"
-              }
-              required
-              hint={`Out of ${activeLot?.quantity ?? 0} pcs`}
-              placeholder={`1 to ${activeLot?.quantity ?? 0}`}
-              keyboardType="number-pad"
-              maxLength={7}
-              value={foldingPcs}
-              onChangeText={(value) => {
-                setFoldingPcs(value.replace(/\D/g, "").slice(0, 7));
-                setLotError(null);
-              }}
-            />
           ) : null}
 
           <PrimaryButton
@@ -667,8 +650,7 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
               !employeeId ||
               !operationId ||
               availableOperations.length === 0 ||
-              (isFoldingStep && !foldingStatus) ||
-              !foldingPcsValid
+              !foldingSectionsValid
             }
           />
         </View>
@@ -991,43 +973,7 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     color: colors.muted,
   },
-  foldingChoice: {
+  foldingSections: {
     gap: spacing.sm,
-  },
-  foldingOptions: {
-    flexDirection: "row",
-    gap: spacing.sm,
-  },
-  foldingOption: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surface,
-    borderRadius: radii.md,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.sm,
-    gap: 3,
-  },
-  foldingOptionSelected: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primarySoft,
-  },
-  foldingOptionPressed: {
-    opacity: 0.75,
-  },
-  foldingOptionLabel: {
-    color: colors.ink,
-    fontSize: 12,
-    fontWeight: "800",
-    textAlign: "center",
-  },
-  foldingOptionLabelSelected: {
-    color: colors.primaryDark,
-  },
-  foldingOptionHint: {
-    color: colors.muted,
-    fontSize: 9.5,
-    fontWeight: "500",
-    textAlign: "center",
   },
 });
