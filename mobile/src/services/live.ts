@@ -1,6 +1,7 @@
 import { API_URL } from "../constants/config";
 import type {
   AdminAccount,
+  CompletedLotFolding,
   AdminDashboardData,
   AdminProductionLot,
   CreateAdminInput,
@@ -172,6 +173,24 @@ export const liveDataSource: DataSource = {
       },
     );
     return result.lot;
+  },
+
+  async completedLotFolding(lotNo: string): Promise<CompletedLotFolding | null> {
+    const result = await request<{ folding: CompletedLotFolding | null }>(
+      `/manager/lots/folding/${encodeURIComponent(lotNo)}`
+    );
+    return result.folding;
+  },
+
+  async updateCompletedLotFolding(
+    lotId: string,
+    input: { completedFolding?: number; unfinishedFolding?: number }
+  ): Promise<CompletedLotFolding> {
+    const result = await request<{ folding: CompletedLotFolding }>(
+      `/manager/lots/${encodeURIComponent(lotId)}/folding`,
+      { method: "PATCH", body: input }
+    );
+    return result.folding;
   },
 
   async managerEntries(limit = 100): Promise<WorkEntry[]> {

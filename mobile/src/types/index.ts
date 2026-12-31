@@ -113,6 +113,17 @@ export type AdminProductionLot = ProductionLot & {
   entryCount: number;
 };
 
+export type CompletedLotFolding = {
+  lotId: string;
+  lotNo: string;
+  quantity: number;
+  completedFolding: number;
+  unfinishedFolding: number;
+  fullyCompleted: boolean;
+  employeeName: string;
+  updatedAt: string;
+};
+
 export type GrnItem = {
   id: string;
   name: string;
@@ -420,6 +431,11 @@ export type DataSource = {
     foldingStatus?: FoldingStatus;
     foldingPcs?: number;
   }): Promise<ProductionLot>;
+  completedLotFolding(lotNo: string): Promise<CompletedLotFolding | null>;
+  updateCompletedLotFolding(
+    lotId: string,
+    input: { completedFolding?: number; unfinishedFolding?: number }
+  ): Promise<CompletedLotFolding>;
   managerEntries(limit?: number): Promise<WorkEntry[]>;
   createWorkEntry(input: CreateWorkEntryInput): Promise<WorkEntry>;
 

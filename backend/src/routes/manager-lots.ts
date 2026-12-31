@@ -90,6 +90,111 @@ async function loadLotsWithProgress(department: string) {
   );
 }
 
+function foldingCountsFromEntry(
+  foldingStatus: "finished" | "unfinished" | null,
+  foldingPcs: number | null,
+  quantity: number,
+): { completedFolding: number; unfinishedFolding: number } {
+  const entered = foldingPcs === null || foldingPcs === undefined ? null : Number(foldingPcs);
+  if (entered === null) {
+    return foldingStatus === "unfinished"
+      ? { completedFolding: 0, unfinishedFolding: quantity }
+      : { completedFolding: quantity, unfinishedFolding: 0 };
+  }
+  return foldingStatus === "unfinished"
+    ? {
+        completedFolding: Math.max(0, quantity - entered),
+        unfinishedFolding: entered,
+      }
+    : {
+        completedFolding: entered,
+        unfinishedFolding: Math.max(0, quantity - entered),
+      };
+}
+
+async function loadCompletedLotFolding(
+  db: import("pg").Pool | import("pg").PoolClient,
+  scope: { id: string; department: import("../types").Department },
+  lotNumber: string,
+) {
+  const assignments = await loadManagerAssignments(db, scope.id);
+  const lotResult = await db.query<ProductionLotRow>(
+    `SELECT id, manager_id, department, lot_number,
+            meter::double precision AS meter,
+            width::double precision AS width,
+            panel::double precision AS panel,
+            remarks, quantity, status, created_at, updated_at, completed_at
+     FROM production_lots
+     WHERE department = $1 AND status = 'completed'
+       AND lower(lot_number) = lower($2)
+     ORDER BY completed_at DESC NULLS LAST, created_at DESC
+     LIMIT 1`,
+    [scope.department, lotNumber],
+  );
+  const lot = lotResult.rows[0];
+  if (!lot) return null;
+  if (!allowsStepAndLot(assignments, "Folding", lot.lot_number)) {
+    return { forbidden: true as const };
+  }
+
+  const entryResult = await db.query<{
+    id: string;
+    folding_status: "finished" | "unfinished" | null;
+    folding_pcs: number | null;
+    updated_at: import("../types").Timestamp;
+    employee_name: string;
+  }>(
+    `SELECT w.id, w.folding_status, w.folding_pcs, w.updated_at, emp.name AS employee_name
+     FROM work_entries w
+     JOIN operations o ON o.id = w.operation_id
+     JOIN employees emp ON emp.id = w.employee_id
+     WHERE w.production_lot_id = $1 AND lower(o.name) = 'folding'
+     ORDER BY w.created_at DESC, w.id DESC
+     LIMIT 1`,
+    [lot.id],
+  );
+  const entry = entryResult.rows[0];
+  if (!entry) return null;
+
+  const counts = foldingCountsFromEntry(
+    entry.folding_status,
+    entry.folding_pcs,
+    lot.quantity,
+  );
+  return {
+    lotId: lot.id,
+    lotNo: lot.lot_number,
+    quantity: lot.quantity,
+    completedFolding: counts.completedFolding,
+    unfinishedFolding: counts.unfinishedFolding,
+    fullyCompleted: counts.unfinishedFolding === 0,
+    employeeName: entry.employee_name,
+    updatedAt: entry.updated_at instanceof Date
+      ? entry.updated_at.toISOString()
+      : new Date(entry.updated_at).toISOString(),
+  };
+}
+
+router.get(
+  "/lots/folding/:lotNumber",
+  asyncHandler(async (req, res) => {
+    const scope = requestManagerScope(req, res);
+    if (!scope) return;
+    const lotNumber = cleanText(req.params.lotNumber);
+    if (!lotNumber || lotNumber.length > 40) {
+      return res.status(400).json({ error: "Enter a valid lot number." });
+    }
+    const result = await loadCompletedLotFolding(pool, scope, lotNumber);
+    if (!result) return res.json({ folding: null });
+    if ("forbidden" in result && result.forbidden) {
+      return res.status(403).json({
+        error: "Your admin has not assigned the Folding work step and lot number to you.",
+      });
+    }
+    res.json({ folding: result });
+  }),
+);
+
 router.get(
   "/lots/:lotNumber",
   asyncHandler(async (req, res) => {
@@ -593,6 +698,163 @@ router.post(
 
       await client.query("COMMIT");
       return res.status(201).json({ lot: toProductionLot(updatedLot, newCompleted) });
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }),
+);
+
+router.patch(
+  "/lots/:lotId/folding",
+  asyncHandler(async (req, res) => {
+    const scope = requestManagerScope(req, res);
+    if (!scope) return;
+
+    const lotId = String(req.params.lotId || "").trim();
+    if (!isUuid(lotId)) {
+      return res.status(400).json({ error: "Invalid lot ID." });
+    }
+
+    const body = bodyOf(req);
+    const hasCompleted = body.completedFolding !== undefined && body.completedFolding !== null;
+    const hasUnfinished = body.unfinishedFolding !== undefined && body.unfinishedFolding !== null;
+    if (!hasCompleted && !hasUnfinished) {
+      return res.status(400).json({
+        error: "Enter completed folding or unfinished folding pieces.",
+      });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+
+      const lotResult = await client.query<ProductionLotRow>(
+        `SELECT id, manager_id, department, lot_number,
+                meter::double precision AS meter,
+                width::double precision AS width,
+                panel::double precision AS panel,
+                remarks, quantity, status, created_at, updated_at, completed_at
+         FROM production_lots
+         WHERE id = $1 AND department = $2 AND status = 'completed'
+         FOR UPDATE`,
+        [lotId, scope.department],
+      );
+      const lot = lotResult.rows[0];
+      if (!lot) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({
+          error: "Completed lot not found. Finish the lot before updating its folding.",
+        });
+      }
+
+      const assignments = await loadManagerAssignments(client, scope.id);
+      if (!allowsStepAndLot(assignments, "Folding", lot.lot_number)) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({
+          error: "Your admin has not assigned the Folding work step and lot number to you.",
+        });
+      }
+
+      const rawCompleted = hasCompleted ? Number(body.completedFolding) : null;
+      const rawUnfinished = hasUnfinished ? Number(body.unfinishedFolding) : null;
+      if (
+        (rawCompleted !== null &&
+          (!Number.isInteger(rawCompleted) || rawCompleted < 0 || rawCompleted > lot.quantity)) ||
+        (rawUnfinished !== null &&
+          (!Number.isInteger(rawUnfinished) || rawUnfinished < 0 || rawUnfinished > lot.quantity))
+      ) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({
+          error: `Folding pieces must be whole numbers from 0 to ${lot.quantity}.`,
+        });
+      }
+
+      let completedFolding: number;
+      let unfinishedFolding: number;
+      if (rawCompleted !== null && rawUnfinished !== null) {
+        if (rawCompleted + rawUnfinished !== lot.quantity) {
+          await client.query("ROLLBACK");
+          return res.status(400).json({
+            error: `Completed folding and unfinished folding must add up to ${lot.quantity} pcs.`,
+          });
+        }
+        completedFolding = rawCompleted;
+        unfinishedFolding = rawUnfinished;
+      } else if (rawCompleted !== null) {
+        completedFolding = rawCompleted;
+        unfinishedFolding = lot.quantity - rawCompleted;
+      } else {
+        unfinishedFolding = rawUnfinished!;
+        completedFolding = lot.quantity - rawUnfinished!;
+      }
+
+      const entryResult = await client.query<{
+        id: string;
+        folding_status: "finished" | "unfinished" | null;
+        folding_pcs: number | null;
+      }>(
+        `SELECT w.id, w.folding_status, w.folding_pcs
+         FROM work_entries w
+         JOIN operations o ON o.id = w.operation_id
+         WHERE w.production_lot_id = $1 AND lower(o.name) = 'folding'
+         ORDER BY w.created_at DESC, w.id DESC
+         LIMIT 1
+         FOR UPDATE OF w`,
+        [lot.id],
+      );
+      const entry = entryResult.rows[0];
+      if (!entry) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "Folding entry not found for this lot." });
+      }
+
+      const before = foldingCountsFromEntry(
+        entry.folding_status,
+        entry.folding_pcs,
+        lot.quantity,
+      );
+      const nextStatus = unfinishedFolding === 0 ? "finished" : "unfinished";
+      const nextPcs = unfinishedFolding === 0 ? completedFolding : unfinishedFolding;
+
+      await client.query(
+        `UPDATE work_entries
+         SET folding_status = $1, folding_pcs = $2, updated_at = NOW()
+         WHERE id = $3`,
+        [nextStatus, nextPcs, entry.id],
+      );
+
+      await recordActivity(client, {
+        actor: getAuthenticatedUser(req),
+        action: "edit",
+        area: "Production lots",
+        entityType: "folding revision",
+        department: scope.department,
+        lotNo: lot.lot_number,
+        oldValue: activitySummary({
+          "completed folding": before.completedFolding,
+          "unfinished folding": before.unfinishedFolding,
+        }),
+        newValue: activitySummary({
+          "completed folding": completedFolding,
+          "unfinished folding": unfinishedFolding,
+          status: unfinishedFolding === 0 ? "fully completed" : "completed lot",
+        }),
+      });
+
+      await client.query("COMMIT");
+      return res.json({
+        folding: {
+          lotId: lot.id,
+          lotNo: lot.lot_number,
+          quantity: lot.quantity,
+          completedFolding,
+          unfinishedFolding,
+          fullyCompleted: unfinishedFolding === 0,
+        },
+      });
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;

@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import type {
+  CompletedLotFolding,
   CreateProductionLotInput,
   DataSource,
   Department,
@@ -1010,6 +1011,75 @@ export const demoDataSource: DataSource = {
     });
     await persist(db);
     return toDemoProductionLot(lot);
+  },
+
+  async completedLotFolding(lotNo: string): Promise<CompletedLotFolding | null> {
+    const db = await getDatabase();
+    const manager = requireManager(db);
+    const lot = productionLots(db)
+      .filter((candidate) => candidate.status === "completed" && candidate.department === manager.department)
+      .find((candidate) => candidate.lotNo.trim().toLowerCase() === lotNo.trim().toLowerCase());
+    if (!lot || !allowsDemoStepAndLot(db, manager.id, "Folding", lot.lotNo)) return null;
+    const entry = latestFirst(
+      db.entries.filter(
+        (item) => item.lotNo.trim().toLowerCase() === lot.lotNo.trim().toLowerCase() && item.operationName.toLowerCase() === "folding"
+      )
+    )[0];
+    if (!entry) return null;
+    const entered = entry.foldingPcs ?? null;
+    const completedFolding =
+      entry.foldingStatus === "unfinished"
+        ? entered === null ? 0 : Math.max(0, lot.quantity - entered)
+        : (entered ?? lot.quantity);
+    const unfinishedFolding = Math.max(0, lot.quantity - completedFolding);
+    return {
+      lotId: lot.id,
+      lotNo: lot.lotNo,
+      quantity: lot.quantity,
+      completedFolding,
+      unfinishedFolding,
+      fullyCompleted: unfinishedFolding === 0,
+      employeeName: entry.employeeName,
+      updatedAt: entry.createdAt,
+    };
+  },
+
+  async updateCompletedLotFolding(
+    lotId: string,
+    input: { completedFolding?: number; unfinishedFolding?: number }
+  ): Promise<CompletedLotFolding> {
+    const db = await getDatabase();
+    const manager = requireManager(db);
+    const lot = productionLots(db).find(
+      (candidate) => candidate.id === lotId && candidate.status === "completed" && candidate.department === manager.department
+    );
+    if (!lot || !allowsDemoStepAndLot(db, manager.id, "Folding", lot.lotNo)) {
+      throw new DemoError("Completed lot not found or Folding not assigned.", 403);
+    }
+    const entry = latestFirst(
+      db.entries.filter(
+        (item) => item.lotNo.trim().toLowerCase() === lot.lotNo.trim().toLowerCase() && item.operationName.toLowerCase() === "folding"
+      )
+    )[0];
+    if (!entry) throw new DemoError("Folding entry not found for this lot.", 404);
+
+    const completed = input.completedFolding !== undefined
+      ? Number(input.completedFolding)
+      : lot.quantity - Number(input.unfinishedFolding ?? 0);
+    const unfinished = lot.quantity - completed;
+    entry.foldingStatus = unfinished === 0 ? "finished" : "unfinished";
+    entry.foldingPcs = unfinished === 0 ? completed : unfinished;
+    await persist(db);
+    return {
+      lotId: lot.id,
+      lotNo: lot.lotNo,
+      quantity: lot.quantity,
+      completedFolding: completed,
+      unfinishedFolding: unfinished,
+      fullyCompleted: unfinished === 0,
+      employeeName: entry.employeeName,
+      updatedAt: entry.createdAt,
+    };
   },
 
   async managerEntries(limit = 100) {
