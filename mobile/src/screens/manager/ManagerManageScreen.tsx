@@ -14,6 +14,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import {
   CheckCircle2,
   ChevronRight,
+  ClipboardEdit,
   Clock3,
   FileCheck,
   Lock,
@@ -24,6 +25,7 @@ import {
   Truck,
 } from "lucide-react-native";
 
+import { ManagerFoldingScreen } from "./ManagerFoldingScreen";
 import { ManagerGssScreen } from "./ManagerGssScreen";
 import { ManagerGrnScreen } from "./ManagerGrnScreen";
 import { PrimaryButton } from "../../components/Buttons";
@@ -61,7 +63,7 @@ function formatSheetDateTime(iso: string): string {
 
 export function ManagerManageScreen() {
   const { showToast } = useToast();
-  const [view, setView] = useState<"options" | "transport" | "grn" | "gss">("options");
+  const [view, setView] = useState<"options" | "transport" | "grn" | "gss" | "folding">("options");
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -72,6 +74,7 @@ export function ManagerManageScreen() {
   const [transportAllowed, setTransportAllowed] = useState(false);
   const [grnAllowed, setGrnAllowed] = useState(false);
   const [gssAllowed, setGssAllowed] = useState(false);
+  const [foldingAllowed, setFoldingAllowed] = useState(false);
   const [names, setNames] = useState<TransportName[]>([]);
   const [sheets, setSheets] = useState<TransportSheet[]>([]);
   const [selectedNameId, setSelectedNameId] = useState<string | null>(null);
@@ -105,6 +108,11 @@ export function ManagerManageScreen() {
       setGssAllowed(
         home.assignments.some(
           (assignment) => assignment.workStep.trim().toLowerCase() === "gss"
+        )
+      );
+      setFoldingAllowed(
+        home.assignments.some(
+          (assignment) => assignment.workStep.trim().toLowerCase() === "folding"
         )
       );
       setNames(namesResult);
@@ -311,6 +319,9 @@ export function ManagerManageScreen() {
   if (view === "gss") {
     return <ManagerGssScreen onBack={() => setView("options")} />;
   }
+  if (view === "folding") {
+    return <ManagerFoldingScreen onBack={() => setView("options")} />;
+  }
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -334,7 +345,7 @@ export function ManagerManageScreen() {
                 <Text style={styles.eyebrow}>MANAGE OPTIONS</Text>
                 <Text style={styles.heading}>Choose an option</Text>
                 <Text style={styles.description}>
-                  Only options allowed by your admin appear here.
+                  Options allowed by your admin are active; others are shown as disabled.
                 </Text>
               </View>
               {transportAllowed ? (
@@ -363,7 +374,24 @@ export function ManagerManageScreen() {
                     <ChevronRight size={19} color={colors.muted} strokeWidth={2.2} />
                   </View>
                 </Pressable>
-              ) : null}
+              ) : (
+                <View
+                  accessibilityRole="button"
+                  accessibilityLabel="Transport disabled"
+                  accessibilityState={{ disabled: true }}
+                  style={styles.roleCardDisabled}
+                >
+                  <View style={[styles.roleIcon, { backgroundColor: colors.lineSoft }]}>
+                    <Lock size={24} color={colors.disabled} strokeWidth={2} />
+                  </View>
+                  <View style={styles.roleText}>
+                    <Text style={styles.roleTitleDisabled}>Transport</Text>
+                    <Text style={styles.roleDescription}>
+                      Disabled · Ask your admin to allow Transport access
+                    </Text>
+                  </View>
+                </View>
+              )}
 
               {grnAllowed ? (
                 <Pressable
@@ -455,10 +483,55 @@ export function ManagerManageScreen() {
                 </View>
               )}
 
-              {!transportAllowed && !grnAllowed && !gssAllowed ? (
+              {foldingAllowed ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Manage Folding"
+                  onPress={() => {
+                    setSaveError(null);
+                    setView("folding");
+                  }}
+                  style={({ pressed }) => [
+                    styles.roleCard,
+                    { borderColor: pressed ? colors.primary : colors.line, opacity: pressed ? 0.86 : 1 },
+                  ]}
+                >
+                  <View style={[styles.roleIcon, { backgroundColor: colors.primarySoft }]}>
+                    <ClipboardEdit size={27} color={colors.primary} strokeWidth={2} />
+                  </View>
+                  <View style={styles.roleText}>
+                    <Text style={styles.roleTitle}>Manage Folding</Text>
+                    <Text style={styles.roleDescription}>
+                      Search a completed lot and update completed / unfinished folding
+                    </Text>
+                  </View>
+                  <View style={styles.arrow}>
+                    <ChevronRight size={19} color={colors.muted} strokeWidth={2.2} />
+                  </View>
+                </Pressable>
+              ) : (
+                <View
+                  accessibilityRole="button"
+                  accessibilityLabel="Manage Folding disabled"
+                  accessibilityState={{ disabled: true }}
+                  style={styles.roleCardDisabled}
+                >
+                  <View style={[styles.roleIcon, { backgroundColor: colors.lineSoft }]}>
+                    <Lock size={24} color={colors.disabled} strokeWidth={2} />
+                  </View>
+                  <View style={styles.roleText}>
+                    <Text style={styles.roleTitleDisabled}>Manage Folding</Text>
+                    <Text style={styles.roleDescription}>
+                      Disabled · Ask your admin to allow Folding access
+                    </Text>
+                  </View>
+                </View>
+              )}
+
+              {!transportAllowed && !grnAllowed && !gssAllowed && !foldingAllowed ? (
                 <EmptyState
                   title="No work options assigned"
-                  message="Ask your admin to assign Transport, GRN or GSS to your account."
+                  message="Ask your admin to assign Transport, GRN, GSS or Folding to your account."
                 />
               ) : null}
             </>

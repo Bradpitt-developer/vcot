@@ -23,12 +23,7 @@ import { SelectField, type SelectOption } from "../../components/SelectSheet";
 import { colors, radii, spacing } from "../../constants/theme";
 import { useToast } from "../../context/ToastContext";
 import { data } from "../../services/data";
-import type {
-  CompletedLotFolding,
-  FoldingStatus,
-  ManagerHomeData,
-  ProductionLot,
-} from "../../types";
+import type { FoldingStatus, ManagerHomeData, ProductionLot } from "../../types";
 import { errorMessage } from "../../utils/format";
 
 type Props = {
@@ -62,11 +57,6 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
   const [quantity, setQuantity] = useState(1);
   const [foldingStatus, setFoldingStatus] = useState<FoldingStatus | null>(null);
   const [foldingPcs, setFoldingPcs] = useState("");
-  const [completedFolding, setCompletedFolding] = useState<CompletedLotFolding | null>(null);
-  const [completedInput, setCompletedInput] = useState("");
-  const [unfinishedInput, setUnfinishedInput] = useState("");
-  const [foldingSaving, setFoldingSaving] = useState(false);
-  const [foldingEditError, setFoldingEditError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const operationMap = useMemo(
@@ -222,82 +212,6 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
       clearTimeout(timer);
     };
   }, [lotNo]);
-
-  useEffect(() => {
-    const trimmed = lotNo.trim();
-    let cancelled = false;
-
-    if (!trimmed || lotLoading || activeLot) {
-      setCompletedFolding(null);
-      setFoldingEditError(null);
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    void data
-      .completedLotFolding(trimmed)
-      .then((result) => {
-        if (cancelled) return;
-        setCompletedFolding(result);
-        if (result) {
-          setCompletedInput(String(result.completedFolding));
-          setUnfinishedInput(String(result.unfinishedFolding));
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setCompletedFolding(null);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [lotNo, lotLoading, activeLot?.id]);
-
-  async function handleSaveCompletedFolding() {
-    if (!completedFolding) return;
-    const completed = Number(completedInput);
-    const unfinished = Number(unfinishedInput);
-    if (
-      !/^\d+$/.test(completedInput.trim()) ||
-      !/^\d+$/.test(unfinishedInput.trim()) ||
-      completed > completedFolding.quantity ||
-      unfinished > completedFolding.quantity
-    ) {
-      setFoldingEditError(
-        `Enter whole numbers from 0 to ${completedFolding.quantity}.`
-      );
-      return;
-    }
-    if (completed + unfinished !== completedFolding.quantity) {
-      setFoldingEditError(
-        `Completed folding and unfinished folding must add up to ${completedFolding.quantity} pcs.`
-      );
-      return;
-    }
-
-    setFoldingSaving(true);
-    setFoldingEditError(null);
-    try {
-      const updated = await data.updateCompletedLotFolding(completedFolding.lotId, {
-        completedFolding: completed,
-        unfinishedFolding: unfinished,
-      });
-      setCompletedFolding(updated);
-      setCompletedInput(String(updated.completedFolding));
-      setUnfinishedInput(String(updated.unfinishedFolding));
-      showToast(
-        updated.fullyCompleted
-          ? `Lot ${updated.lotNo} fully completed.`
-          : `Lot ${updated.lotNo} folding updated.`,
-        "success"
-      );
-    } catch (updateError) {
-      setFoldingEditError(errorMessage(updateError));
-    } finally {
-      setFoldingSaving(false);
-    }
-  }
 
   async function handleCreateLot() {
     if (!employeeId) {
@@ -623,81 +537,6 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
         </View>
       ) : null}
 
-      {!lotLoading && !activeLot && completedFolding ? (
-        <View style={styles.completedFoldingSection}>
-          <View style={styles.divider} />
-          <View style={styles.stepHeader}>
-            <View>
-              <Text style={styles.stepEyebrow}>COMPLETED LOT FOLDING</Text>
-              <Text style={styles.stepTitle}>Lot {completedFolding.lotNo}</Text>
-            </View>
-            <View style={styles.quantitySummary}>
-              <Text style={styles.quantitySummaryLabel}>Total</Text>
-              <Text style={styles.quantitySummaryValue}>{completedFolding.quantity} pcs</Text>
-            </View>
-          </View>
-          <Text style={styles.hint}>
-            Last updated by {completedFolding.employeeName}. Both fields are editable and must add up to {completedFolding.quantity} pcs.
-          </Text>
-          {Number(unfinishedInput) === 0 && completedInput !== "" ? (
-            <View style={styles.fullyCompletedBadge}>
-              <Text style={styles.fullyCompletedText}>Fully completed</Text>
-            </View>
-          ) : null}
-          <View style={styles.twoColumns}>
-            <TextField
-              label="Completed folding"
-              required
-              hint="Enter total completed"
-              keyboardType="number-pad"
-              maxLength={7}
-              value={completedInput}
-              onChangeText={(value) => {
-                const cleaned = value.replace(/\D/g, "").slice(0, 7);
-                setCompletedInput(cleaned);
-                setUnfinishedInput(
-                  cleaned === ""
-                    ? ""
-                    : String(Math.max(0, completedFolding.quantity - Number(cleaned)))
-                );
-                setFoldingEditError(null);
-              }}
-              containerStyle={styles.columnField}
-            />
-            <TextField
-              label="Unfinished folding"
-              required
-              hint="Auto when completed changes"
-              keyboardType="number-pad"
-              maxLength={7}
-              value={unfinishedInput}
-              onChangeText={(value) => {
-                const cleaned = value.replace(/\D/g, "").slice(0, 7);
-                setUnfinishedInput(cleaned);
-                setCompletedInput(
-                  cleaned === ""
-                    ? ""
-                    : String(Math.max(0, completedFolding.quantity - Number(cleaned)))
-                );
-                setFoldingEditError(null);
-              }}
-              containerStyle={styles.columnField}
-            />
-          </View>
-          {foldingEditError ? <ErrorBanner message={foldingEditError} /> : null}
-          <PrimaryButton
-            label="Save folding update"
-            icon={<CheckCircle2 size={17} color={colors.white} />}
-            loading={foldingSaving}
-            onPress={() => void handleSaveCompletedFolding()}
-            disabled={foldingSaving}
-          />
-          <Text style={styles.hint}>
-            The lot cycle is already finished and the lot number can be reused. Updating these fields changes the Completed report and activity history.
-          </Text>
-        </View>
-      ) : null}
-
       {!lotLoading && !activeLot && shownLotNo ? (
         <View style={styles.newLotSection}>
           <View style={styles.divider} />
@@ -979,26 +818,6 @@ const styles = StyleSheet.create({
   },
   columnField: {
     flex: 1,
-  },
-  completedFoldingSection: {
-    gap: spacing.md,
-  },
-  hint: {
-    fontSize: 11,
-    lineHeight: 16,
-    color: colors.muted,
-  },
-  fullyCompletedBadge: {
-    alignSelf: "flex-start",
-    backgroundColor: colors.successSoft,
-    borderRadius: radii.pill,
-    paddingVertical: 5,
-    paddingHorizontal: spacing.md,
-  },
-  fullyCompletedText: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: colors.success,
   },
   foldingChoice: {
     gap: spacing.sm,
