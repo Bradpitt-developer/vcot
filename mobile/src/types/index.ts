@@ -514,7 +514,7 @@ export type DataSource = {
 
   dumpLotEntry(
     lotId: string,
-    input: { employeeId: string; completedQuantity: number }
+    input: { completedQuantity: number }
   ): Promise<{ lot: ProductionLot }>;
 
   gssConfig(): Promise<GssConfig>;

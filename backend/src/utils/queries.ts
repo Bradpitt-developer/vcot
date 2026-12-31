@@ -2,7 +2,7 @@ export const ENTRY_SELECT = `
   SELECT
     w.id,
     w.employee_id,
-    e.name AS employee_name,
+    COALESCE(e.name, '(Dump lot)') AS employee_name,
     w.manager_id,
     m.name AS manager_name,
     w.operation_id,
@@ -14,7 +14,7 @@ export const ENTRY_SELECT = `
     w.folding_status,
     w.folding_pcs
   FROM work_entries w
-  JOIN employees e ON e.id = w.employee_id
+  LEFT JOIN employees e ON e.id = w.employee_id
   JOIN staff_users m ON m.id = w.manager_id
   JOIN operations o ON o.id = w.operation_id
 `;

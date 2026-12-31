@@ -195,7 +195,7 @@ export const liveDataSource: DataSource = {
 
   async dumpLotEntry(
     lotId: string,
-    input: { employeeId: string; completedQuantity: number }
+    input: { completedQuantity: number }
   ): Promise<{ lot: ProductionLot }> {
     return request<{ lot: ProductionLot }>(
       `/manager/lots/${encodeURIComponent(lotId)}/dump-entry`,

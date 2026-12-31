@@ -950,14 +950,10 @@ router.post(
     if (!scope) return;
     const lotId = String(req.params.lotId || "").trim();
     const body = bodyOf(req);
-    const employeeId = String(body.employeeId || "").trim();
     const completedQuantity = Number(body.completedQuantity);
 
     if (!isUuid(lotId)) {
       return res.status(400).json({ error: "Invalid lot ID." });
-    }
-    if (!isUuid(employeeId)) {
-      return res.status(400).json({ error: "Please select an employee." });
     }
     if (
       body.completedQuantity === undefined ||
@@ -999,20 +995,6 @@ router.post(
         });
       }
 
-      const employeeResult = await client.query<{
-        id: string;
-        name: string;
-        department: string;
-        is_active: boolean;
-      }>(`SELECT id, name, department, is_active FROM employees WHERE id = $1`, [employeeId]);
-      const employee = employeeResult.rows[0];
-      if (!employee || !employee.is_active || employee.department !== scope.department) {
-        await client.query("ROLLBACK");
-        return res.status(400).json({
-          error: "That employee is not available in your section.",
-        });
-      }
-
       const info = await loadDumpInfo(client, lot.id);
       if (!info) {
         await client.query("ROLLBACK");
@@ -1041,10 +1023,9 @@ router.post(
         }
         await client.query(
           `INSERT INTO work_entries
-             (employee_id, manager_id, operation_id, department, lot_no, quantity, production_lot_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+             (manager_id, operation_id, department, lot_no, quantity, production_lot_id)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
           [
-            employee.id,
             scope.id,
             operation.id,
             scope.department,
@@ -1069,7 +1050,6 @@ router.post(
           newValue: activitySummary({
             "dump completed": info.completed + completedQuantity,
             "dump uncompleted": Math.max(0, info.uncompleted - completedQuantity),
-            employee: employee.name,
             pcs: completedQuantity,
           }),
         });
