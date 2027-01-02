@@ -39,9 +39,6 @@ type LotReportRecord = {
   completedSteps: string[];
   foldingStatus: "finished" | "unfinished" | null;
   foldingPcs: number | null;
-  dumpEmployee: string | null;
-  dumpCompleted: number | null;
-  dumpUncompleted: number | null;
 };
 
 const TITLE_FILL = "0F5B4F";
@@ -192,9 +189,6 @@ async function loadLotReportRows(
     completedSteps: [],
     foldingStatus: null,
     foldingPcs: null,
-    dumpEmployee: null,
-    dumpCompleted: lot.is_dump_lot ? 0 : null,
-    dumpUncompleted: lot.is_dump_lot ? Number(lot.quantity) : null,
   }));
   const recordById = new Map(records.map((record) => [record.id, record]));
 
@@ -239,35 +233,6 @@ async function loadLotReportRows(
       );
     }
 
-    const dumpIds = records
-      .filter((record) => record.is_dump_lot)
-      .map((record) => record.id);
-    if (dumpIds.length > 0) {
-      const dumpResult = await pool.query<{
-        production_lot_id: string;
-        completed: number | string;
-        employees: string | null;
-      }>(
-        `SELECT w.production_lot_id,
-                COALESCE(SUM(w.quantity), 0)::int AS completed,
-                string_agg(DISTINCT emp.name, ', ' ORDER BY emp.name) AS employees
-         FROM work_entries w
-         JOIN operations o ON o.id = w.operation_id
-         JOIN employees emp ON emp.id = w.employee_id
-         WHERE w.production_lot_id = ANY($1::uuid[])
-           AND lower(o.name) = 'completed'
-         GROUP BY w.production_lot_id`,
-        [dumpIds],
-      );
-      for (const row of dumpResult.rows) {
-        const record = recordById.get(row.production_lot_id);
-        if (!record) continue;
-        const completed = Number(row.completed);
-        record.dumpCompleted = completed;
-        record.dumpUncompleted = Math.max(0, record.quantity - completed);
-        record.dumpEmployee = row.employees;
-      }
-    }
   }
 
   // Standalone work entries (no production lot) are included in Completed reports.
@@ -313,9 +278,6 @@ async function loadLotReportRows(
           completedSteps: [],
           foldingStatus: null,
           foldingPcs: null,
-          dumpEmployee: null,
-          dumpCompleted: null,
-          dumpUncompleted: null,
         };
         standaloneByLot.set(key, record);
       }
@@ -368,9 +330,6 @@ function setupLotSheet(
     "Completed steps",
     ...GUIDED_OPERATIONS,
     ...(includeFoldingColumns ? ["Completed Folding", "Uncompleted Folding"] : []),
-    "Dump employee",
-    "Completed dump",
-    "Uncompleted dump",
     "Remarks",
   ];
 
@@ -388,9 +347,6 @@ function setupLotSheet(
     36,
     ...GUIDED_OPERATIONS.map(() => 18),
     ...(includeFoldingColumns ? [18, 18] : []),
-    28,
-    16,
-    16,
     42,
   ];
   widths.forEach((width, index) => {
@@ -448,27 +404,6 @@ function setupLotSheet(
       });
     }
 
-    const dumpEmployeeCell = worksheet.getCell(excelRow, column);
-    dumpEmployeeCell.value = row.is_dump_lot ? (row.dumpEmployee || "—") : "—";
-    dumpEmployeeCell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-    column += 1;
-
-    [
-      { value: row.is_dump_lot ? (row.dumpCompleted ?? 0) : "—", fill: COMPLETE_FILL, color: "FF1D7A4A" },
-      { value: row.is_dump_lot ? (row.dumpUncompleted ?? row.quantity) : "—", fill: PENDING_FILL, color: "FF9A6500" },
-    ].forEach((item) => {
-      const cell = worksheet.getCell(excelRow, column);
-      cell.value = item.value;
-      cell.alignment = { horizontal: "center", vertical: "middle" };
-      cell.font = { bold: true, size: 10, color: { argb: item.color } };
-      cell.fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: { argb: item.fill },
-      };
-      column += 1;
-    });
-
     worksheet.getCell(excelRow, column).value = row.remarks || "";
     worksheet.getCell(excelRow, column).alignment = { wrapText: true, vertical: "middle" };
 
@@ -491,6 +426,134 @@ function setupLotSheet(
 
   if (rows.length === 0) {
     worksheet.getCell("A5").value = emptyMessage;
+    worksheet.getCell("A5").font = {
+      size: 11,
+      italic: true,
+      color: { argb: "FF8AAAA0" },
+    };
+  }
+
+  worksheet.autoFilter = { from: "A4", to: `${columnLetter(headers.length)}4` };
+  return worksheet;
+}
+
+async function setupDumpSheet(
+  workbook: ExcelJS.Workbook,
+  pool: Pool,
+  input: EmployeeReportInput,
+  title: string,
+  subtitle: string,
+) {
+  const departmentParam = input.department === "ALL" ? null : input.department;
+  const result = await pool.query<{
+    lot_number: string;
+    quantity: number;
+    report_date: Date | string;
+    completed: number | string;
+    employees: string | null;
+  }>(
+    `SELECT p.lot_number, p.quantity,
+            COALESCE(p.updated_at, p.created_at) AS report_date,
+            COALESCE(SUM(CASE WHEN lower(o.name) = 'completed' THEN w.quantity ELSE 0 END), 0)::int AS completed,
+            string_agg(DISTINCT emp.name, ', ') FILTER (WHERE lower(o.name) = 'completed') AS employees
+     FROM production_lots p
+     LEFT JOIN work_entries w ON w.production_lot_id = p.id
+     LEFT JOIN operations o ON o.id = w.operation_id
+     LEFT JOIN employees emp ON emp.id = w.employee_id
+     WHERE p.is_dump_lot = true
+       AND ($1::text IS NULL OR p.department = $1)
+       AND (
+         DATE(COALESCE(p.updated_at, p.created_at) AT TIME ZONE 'Asia/Kolkata')
+           BETWEEN $2::date AND $3::date
+         OR EXISTS (
+           SELECT 1 FROM work_entries e
+           WHERE e.production_lot_id = p.id
+             AND DATE(e.created_at AT TIME ZONE 'Asia/Kolkata')
+               BETWEEN $2::date AND $3::date
+         )
+         OR EXISTS (
+           SELECT 1 FROM dump_lot_contributions c
+           WHERE c.dump_lot_id = p.id
+             AND DATE(c.updated_at AT TIME ZONE 'Asia/Kolkata')
+               BETWEEN $2::date AND $3::date
+         )
+       )
+     GROUP BY p.id
+     ORDER BY p.lot_number::bigint ASC`,
+    [departmentParam, input.from, input.to],
+  );
+
+  const worksheet = workbook.addWorksheet("Dump", {
+    views: [{ state: "frozen", ySplit: 4 }],
+    pageSetup: { orientation: "landscape", fitToWidth: 1, fitToHeight: 0 },
+  });
+  addReportTitle(worksheet, `${title} · Dump`, subtitle);
+
+  const headers = [
+    "Date",
+    "Thousand dump no",
+    "Range",
+    "Employee name",
+    "Completed",
+    "Uncompleted",
+  ];
+  headers.forEach((header, index) => {
+    worksheet.getCell(4, index + 1).value = header;
+    styleHeaderCell(worksheet.getCell(4, index + 1));
+  });
+  [15, 22, 20, 36, 16, 16].forEach((width, index) => {
+    worksheet.getColumn(index + 1).width = width;
+  });
+
+  result.rows.forEach((row, index) => {
+    const excelRow = index + 5;
+    const base = Number(row.lot_number);
+    const completed = Number(row.completed);
+    const uncompleted = Math.max(0, Number(row.quantity) - completed);
+    const values = [
+      formatDate(row.report_date),
+      row.lot_number,
+      `${base + 1}–${base + 999}`,
+      row.employees || "—",
+      completed,
+      uncompleted,
+    ];
+    values.forEach((value, colIndex) => {
+      const cell = worksheet.getCell(excelRow, colIndex + 1);
+      cell.value = value;
+      cell.alignment = { vertical: "middle", horizontal: colIndex >= 4 ? "center" : "left", wrapText: true };
+      if (colIndex === 4 || colIndex === 5) {
+        cell.font = {
+          bold: true,
+          size: 10,
+          color: { argb: colIndex === 4 ? "FF1D7A4A" : "FF9A6500" },
+        };
+        cell.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: colIndex === 4 ? COMPLETE_FILL : PENDING_FILL },
+        };
+      }
+    });
+    for (let col = 1; col <= headers.length; col += 1) {
+      worksheet.getCell(excelRow, col).border = {
+        top: { style: "thin", color: { argb: "FFD5E7DE" } },
+        bottom: { style: "thin", color: { argb: "FFD5E7DE" } },
+        right: { style: "thin", color: { argb: "FFD5E7DE" } },
+      };
+      if (index % 2 === 1 && col <= 4) {
+        worksheet.getCell(excelRow, col).fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: BAND_FILL },
+        };
+      }
+    }
+    worksheet.getRow(excelRow).height = 24;
+  });
+
+  if (result.rows.length === 0) {
+    worksheet.getCell("A5").value = "No dump lots for the selected dates and filters.";
     worksheet.getCell("A5").font = {
       size: 11,
       italic: true,
@@ -537,6 +600,7 @@ export async function buildEmployeeReport(
     subtitle,
     `No ${input.status} lots for the selected dates and filters.`,
   );
+  await setupDumpSheet(workbook, pool, input, title, subtitle);
 
   const output = await workbook.xlsx.writeBuffer();
   const buffer =
