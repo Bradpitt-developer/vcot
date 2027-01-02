@@ -201,6 +201,10 @@ export const api = {
     request<{ file: { filename: string; contentType: string; base64: string } }>(
       `/admin/reports/production?from=${from}&to=${to}&department=${department === "ALL" ? "" : department}&operationId=all&status=${status}`,
     ),
+  dumpReport: (from: string, to: string, department: Department | "ALL") =>
+    request<{ file: { filename: string; contentType: string; base64: string } }>(
+      `/admin/reports/dump?from=${from}&to=${to}&department=${department === "ALL" ? "" : department}`,
+    ),
   transportReportPdf: (date: string, section: "claimed" | "unclaimed") =>
     request<{ file: { filename: string; contentType: string; base64: string } }>(
       `/admin/transport/report/pdf?date=${encodeURIComponent(date)}&section=${section}`,

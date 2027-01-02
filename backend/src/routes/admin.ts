@@ -24,7 +24,7 @@ import {
   replaceEmployeeOperations,
   validateOperationIds,
 } from "../utils/employee-operations";
-import { buildEmployeeReport } from "../utils/employee-report";
+import { buildDumpReport, buildEmployeeReport } from "../utils/employee-report";
 import {
   toAdminProductionLot,
   toEmployee,
@@ -1620,6 +1620,62 @@ router.get(
       status,
     });
 
+    return res.json({
+      file: {
+        filename: report.filename,
+        contentType: report.contentType,
+        base64: report.base64,
+      },
+    });
+  }),
+);
+
+router.get(
+  "/reports/dump",
+  asyncHandler(async (req, res) => {
+    const from = req.query.from;
+    const to = req.query.to;
+    if (!isDateKey(from) || !isDateKey(to)) {
+      return res.status(400).json({
+        error: "Choose the report start and end dates in YYYY-MM-DD format.",
+      });
+    }
+    if (from > to) {
+      return res.status(400).json({
+        error: "The start date cannot be after the end date.",
+      });
+    }
+    if (to > todayInKolkata()) {
+      return res.status(400).json({
+        error: "Reports cannot be generated for future dates.",
+      });
+    }
+    const inclusiveDays = (dateKeyToUtc(to) - dateKeyToUtc(from)) / 86_400_000 + 1;
+    if (inclusiveDays > 31) {
+      return res.status(400).json({
+        error: "The selected report period cannot exceed 31 calendar days.",
+      });
+    }
+    const department =
+      typeof req.query.department === "string" && req.query.department.trim()
+        ? normalizeDepartment(req.query.department)
+        : null;
+    if (
+      department === null &&
+      typeof req.query.department === "string" &&
+      req.query.department.trim()
+    ) {
+      return res.status(400).json({ error: "Invalid department filter." });
+    }
+    if (department && !isDepartment(department)) {
+      return res.status(400).json({ error: "Invalid department filter." });
+    }
+
+    const report = await buildDumpReport(pool, {
+      from,
+      to,
+      department: (department ?? "ALL") as Department | "ALL",
+    });
     return res.json({
       file: {
         filename: report.filename,

@@ -26,7 +26,7 @@ export default function Entries({ reportsOnly = false }: { reportsOnly?: boolean
   const [reportDepartment, setReportDepartment] = useState<Department | "ALL">("ALL");
   const [reportStatus, setReportStatus] = useState<"completed" | "uncompleted">("completed");
   const [downloading, setDownloading] = useState(false);
-  const [reportTab, setReportTab] = useState<"production" | "transport" | "grn" | "gss">("production");
+  const [reportTab, setReportTab] = useState<"production" | "transport" | "grn" | "gss" | "dump">("production");
   const [transportDate, setTransportDate] = useState(today());
   const [grnNo, setGrnNo] = useState("");
   const [grnFrom, setGrnFrom] = useState("");
@@ -119,6 +119,33 @@ export default function Entries({ reportsOnly = false }: { reportsOnly?: boolean
     finally { setDownloading(false); }
   }
 
+  async function downloadDump() {
+    if (!from || !to) {
+      setError("Choose the From and To dates.");
+      return;
+    }
+    if (from > to) {
+      setError("The start date cannot be after the end date.");
+      return;
+    }
+    if (to > today()) {
+      setError("Reports cannot be generated for future dates.");
+      return;
+    }
+    const inclusiveDays = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000 + 1;
+    if (inclusiveDays > 31) {
+      setError("The selected report period cannot exceed 31 calendar days.");
+      return;
+    }
+    setDownloading(true);
+    setError("");
+    try {
+      const result = await api.dumpReport(from, to, reportDepartment);
+      saveFile(result.file.base64, result.file.contentType, result.file.filename);
+    } catch (err) { setError((err as Error).message); }
+    finally { setDownloading(false); }
+  }
+
   async function downloadTransportPdf(section: "claimed" | "unclaimed") {
     setDownloading(true);
     setError("");
@@ -192,13 +219,14 @@ export default function Entries({ reportsOnly = false }: { reportsOnly?: boolean
   if (reportsOnly) {
     return (
       <>
-        <div className="page-head"><div><h1>Reports</h1><p>Factory reports for production, transport, GRN and GSS.</p></div></div>
+        <div className="page-head"><div><h1>Reports</h1><p>Factory reports for production, transport, GRN, GSS and dump lots.</p></div></div>
         <div className="toolbar">
           <div className="chips">
             <button className={`chip${reportTab === "production" ? " active" : ""}`} onClick={() => setReportTab("production")}>Production report</button>
             <button className={`chip${reportTab === "transport" ? " active" : ""}`} onClick={() => setReportTab("transport")}>Transport Report</button>
             <button className={`chip${reportTab === "grn" ? " active" : ""}`} onClick={() => setReportTab("grn")}>GRN Report</button>
             <button className={`chip${reportTab === "gss" ? " active" : ""}`} onClick={() => setReportTab("gss")}>GSS Report</button>
+            <button className={`chip${reportTab === "dump" ? " active" : ""}`} onClick={() => setReportTab("dump")}>Dump Report</button>
           </div>
         </div>
         {error ? <div className="error">{error}</div> : null}
@@ -253,7 +281,7 @@ export default function Entries({ reportsOnly = false }: { reportsOnly?: boolean
               PDF columns: SL No., GRN No., Date, LR No., Transport Name, Bale No., Item Name, Item Code, Shade No., Quantity and Unit. Totals are shown separately for each unit; cancelled GRNs are excluded.
             </p>
           </div>
-        ) : (
+        ) : reportTab === "gss" ? (
           <>
             <div className="card" style={{ maxWidth: 620 }}>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
@@ -291,6 +319,22 @@ export default function Entries({ reportsOnly = false }: { reportsOnly?: boolean
               </div>
             </div>
           </>
+        ) : (
+          <div className="card" style={{ maxWidth: 620 }}>
+            <div className="field"><label>From date</label><input type="date" value={from} max={today()} onChange={(e) => setFrom(e.target.value)} /></div>
+            <div className="field"><label>To date</label><input type="date" value={to} max={today()} onChange={(e) => setTo(e.target.value)} /></div>
+            <div className="field"><label>Section</label>
+              <select value={reportDepartment} onChange={(e) => setReportDepartment(e.target.value as Department | "ALL")}>
+                <option value="ALL">All sections</option><option value="PETTICOAT">Petticoat</option><option value="RMG">RMG</option>
+              </select>
+            </div>
+            <button className="btn" onClick={() => void downloadDump()} disabled={downloading}>
+              {downloading ? "Preparing…" : "Download Dump Excel"}
+            </button>
+            <p className="hint" style={{ marginTop: 14 }}>
+              Shows thousand-series dump lots active in the selected dates (up to 31 calendar days): Date, Thousand dump no, Range, Employee name, Completed and Uncompleted. Interconnected with uncompleted folding moved from normal lots.
+            </p>
+          </div>
         )}
       </>
     );
