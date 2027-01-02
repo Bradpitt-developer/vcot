@@ -187,9 +187,8 @@ ALTER TABLE public.work_entries
   ADD COLUMN IF NOT EXISTS production_lot_id uuid,
   ADD COLUMN IF NOT EXISTS folding_status text,
   ADD COLUMN IF NOT EXISTS folding_pcs integer;
--- Dump lot entries record completed pieces without an assigned employee.
 ALTER TABLE public.work_entries
-  ALTER COLUMN employee_id DROP NOT NULL;
+  ALTER COLUMN employee_id SET NOT NULL;
 
 DO $$
 BEGIN

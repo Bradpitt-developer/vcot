@@ -39,6 +39,9 @@ type LotReportRecord = {
   completedSteps: string[];
   foldingStatus: "finished" | "unfinished" | null;
   foldingPcs: number | null;
+  dumpEmployee: string | null;
+  dumpCompleted: number | null;
+  dumpUncompleted: number | null;
 };
 
 const TITLE_FILL = "0F5B4F";
@@ -189,6 +192,9 @@ async function loadLotReportRows(
     completedSteps: [],
     foldingStatus: null,
     foldingPcs: null,
+    dumpEmployee: null,
+    dumpCompleted: null,
+    dumpUncompleted: null,
   }));
   const recordById = new Map(records.map((record) => [record.id, record]));
 
@@ -231,6 +237,36 @@ async function loadLotReportRows(
       record.completedSteps = GUIDED_OPERATIONS.filter((operation) =>
         record.employeeByOperation.has(operation.toLowerCase()),
       );
+    }
+
+    const dumpIds = records
+      .filter((record) => record.is_dump_lot)
+      .map((record) => record.id);
+    if (dumpIds.length > 0) {
+      const dumpResult = await pool.query<{
+        production_lot_id: string;
+        completed: number | string;
+        employees: string | null;
+      }>(
+        `SELECT w.production_lot_id,
+                COALESCE(SUM(w.quantity), 0)::int AS completed,
+                string_agg(DISTINCT emp.name, ', ' ORDER BY emp.name) AS employees
+         FROM work_entries w
+         JOIN operations o ON o.id = w.operation_id
+         JOIN employees emp ON emp.id = w.employee_id
+         WHERE w.production_lot_id = ANY($1::uuid[])
+           AND lower(o.name) = 'completed'
+         GROUP BY w.production_lot_id`,
+        [dumpIds],
+      );
+      for (const row of dumpResult.rows) {
+        const record = recordById.get(row.production_lot_id);
+        if (!record) continue;
+        const completed = Number(row.completed);
+        record.dumpCompleted = completed;
+        record.dumpUncompleted = Math.max(0, record.quantity - completed);
+        record.dumpEmployee = row.employees;
+      }
     }
   }
 
@@ -277,6 +313,9 @@ async function loadLotReportRows(
           completedSteps: [],
           foldingStatus: null,
           foldingPcs: null,
+          dumpEmployee: null,
+          dumpCompleted: null,
+          dumpUncompleted: null,
         };
         standaloneByLot.set(key, record);
       }
@@ -329,6 +368,9 @@ function setupLotSheet(
     "Completed steps",
     ...GUIDED_OPERATIONS,
     ...(includeFoldingColumns ? ["Completed Folding", "Uncompleted Folding"] : []),
+    "Dump employee",
+    "Completed dump",
+    "Uncompleted dump",
     "Remarks",
   ];
 
@@ -346,6 +388,9 @@ function setupLotSheet(
     36,
     ...GUIDED_OPERATIONS.map(() => 18),
     ...(includeFoldingColumns ? [18, 18] : []),
+    28,
+    16,
+    16,
     42,
   ];
   widths.forEach((width, index) => {
@@ -402,6 +447,27 @@ function setupLotSheet(
         column += 1;
       });
     }
+
+    const dumpEmployeeCell = worksheet.getCell(excelRow, column);
+    dumpEmployeeCell.value = row.is_dump_lot ? (row.dumpEmployee || "—") : "—";
+    dumpEmployeeCell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    column += 1;
+
+    [
+      { value: row.is_dump_lot ? (row.dumpCompleted ?? 0) : "—", fill: COMPLETE_FILL, color: "FF1D7A4A" },
+      { value: row.is_dump_lot ? (row.dumpUncompleted ?? 0) : "—", fill: PENDING_FILL, color: "FF9A6500" },
+    ].forEach((item) => {
+      const cell = worksheet.getCell(excelRow, column);
+      cell.value = item.value;
+      cell.alignment = { horizontal: "center", vertical: "middle" };
+      cell.font = { bold: true, size: 10, color: { argb: item.color } };
+      cell.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: item.fill },
+      };
+      column += 1;
+    });
 
     worksheet.getCell(excelRow, column).value = row.remarks || "";
     worksheet.getCell(excelRow, column).alignment = { wrapText: true, vertical: "middle" };

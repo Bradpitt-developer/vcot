@@ -56,6 +56,7 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
   const [quantity, setQuantity] = useState(1);
   const [finishedInput, setFinishedInput] = useState("");
   const [unfinishedInput, setUnfinishedInput] = useState("");
+  const [dumpEmployeeId, setDumpEmployeeId] = useState<string | null>(null);
   const [dumpCompletedInput, setDumpCompletedInput] = useState("");
   const [dumpSaving, setDumpSaving] = useState(false);
   const [dumpError, setDumpError] = useState<string | null>(null);
@@ -139,6 +140,7 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
   useEffect(() => {
     setFinishedInput("");
     setUnfinishedInput("");
+    setDumpEmployeeId(null);
     setDumpCompletedInput("");
     setDumpError(null);
   }, [operationId, activeLot?.id]);
@@ -340,6 +342,10 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
   async function handleDumpEntry() {
     if (!activeLot?.isDumpLot) return;
     setDumpError(null);
+    if (!dumpEmployeeId) {
+      setDumpError("Select an employee.");
+      return;
+    }
     if (
       !/^\d+$/.test(dumpCompletedInput.trim()) ||
       Number(dumpCompletedInput) > (activeLot.dumpUncompleted ?? 0)
@@ -353,6 +359,7 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
     setDumpSaving(true);
     try {
       const result = await data.dumpLotEntry(activeLot.id, {
+        employeeId: dumpEmployeeId,
         completedQuantity,
       });
       setActiveLot(result.lot);
@@ -470,6 +477,24 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
             </View>
           </View>
 
+          <SelectField
+            label="Assign employee"
+            required
+            placeholder="Select employee"
+            value={dumpEmployeeId}
+            options={home.employees.map((employee) => ({
+              value: employee.id,
+              label: employee.name,
+              hint: employee.operations.map((operation) => operation.name).join(", "),
+            }))}
+            onChange={(value) => {
+              setDumpEmployeeId(value);
+              setDumpError(null);
+            }}
+            emptyText="No employees available."
+            icon={<UserRound size={17} color={colors.muted} strokeWidth={2} />}
+          />
+
           <TextField
             label="Completed quantity"
             required
@@ -488,7 +513,7 @@ export function ProductionWorkflowCard({ home, onSaved }: Props) {
             label="Add completed quantity"
             icon={<CheckCircle2 size={17} color={colors.white} />}
             loading={dumpSaving}
-            disabled={dumpCompletedInput.trim() === ""}
+            disabled={!dumpEmployeeId || dumpCompletedInput.trim() === ""}
             onPress={() => void handleDumpEntry()}
           />
         </View>
