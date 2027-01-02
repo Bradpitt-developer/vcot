@@ -193,8 +193,8 @@ async function loadLotReportRows(
     foldingStatus: null,
     foldingPcs: null,
     dumpEmployee: null,
-    dumpCompleted: null,
-    dumpUncompleted: null,
+    dumpCompleted: lot.is_dump_lot ? 0 : null,
+    dumpUncompleted: lot.is_dump_lot ? Number(lot.quantity) : null,
   }));
   const recordById = new Map(records.map((record) => [record.id, record]));
 
@@ -455,7 +455,7 @@ function setupLotSheet(
 
     [
       { value: row.is_dump_lot ? (row.dumpCompleted ?? 0) : "—", fill: COMPLETE_FILL, color: "FF1D7A4A" },
-      { value: row.is_dump_lot ? (row.dumpUncompleted ?? 0) : "—", fill: PENDING_FILL, color: "FF9A6500" },
+      { value: row.is_dump_lot ? (row.dumpUncompleted ?? row.quantity) : "—", fill: PENDING_FILL, color: "FF9A6500" },
     ].forEach((item) => {
       const cell = worksheet.getCell(excelRow, column);
       cell.value = item.value;
